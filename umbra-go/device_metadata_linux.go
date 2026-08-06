@@ -13,9 +13,7 @@ var linuxMachineIDPaths = []string{"/etc/machine-id", "/var/lib/dbus/machine-id"
 
 var linuxOSReleasePaths = []string{"/etc/os-release", "/usr/lib/os-release"}
 
-// DetectLinuxDeviceMetadata collects Linux metadata suitable for device
-// registration display and audit fields.
-func DetectLinuxDeviceMetadata(options LinuxDeviceMetadataOptions) (DeviceMetadata, error) {
+func detectDeviceMetadata(options DeviceMetadataOptions) (DeviceMetadata, error) {
 	name, _ := os.Hostname()
 	machineID, err := readFirstNonemptyLinuxFile(linuxMachineIDPaths)
 	if err != nil || machineID == "" {

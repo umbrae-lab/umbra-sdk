@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-func TestDetectLinuxDeviceMetadata(t *testing.T) {
-	metadata, err := DetectLinuxDeviceMetadata(LinuxDeviceMetadataOptions{
+func TestDetectDeviceMetadata(t *testing.T) {
+	metadata, err := DetectDeviceMetadata(DeviceMetadataOptions{
 		AppVersion:    "test",
 		InstallIDPath: filepath.Join(t.TempDir(), "install_id"),
 	})

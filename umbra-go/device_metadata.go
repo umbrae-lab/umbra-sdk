@@ -8,7 +8,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
@@ -22,30 +21,6 @@ const (
 // InstallIDPath is optional; when set, the SDK loads or creates a stable random
 // install_id at that path.
 type DeviceMetadataOptions struct {
-	AppVersion    string
-	InstallID     string
-	InstallIDPath string
-	Metadata      map[string]any
-}
-
-// WindowsDeviceMetadataOptions configures Windows device metadata detection.
-type WindowsDeviceMetadataOptions struct {
-	AppVersion    string
-	InstallID     string
-	InstallIDPath string
-	Metadata      map[string]any
-}
-
-// LinuxDeviceMetadataOptions configures Linux device metadata detection.
-type LinuxDeviceMetadataOptions struct {
-	AppVersion    string
-	InstallID     string
-	InstallIDPath string
-	Metadata      map[string]any
-}
-
-// MacOSDeviceMetadataOptions configures macOS device metadata detection.
-type MacOSDeviceMetadataOptions struct {
 	AppVersion    string
 	InstallID     string
 	InstallIDPath string
@@ -75,16 +50,7 @@ type macOSDeviceMetadataSource struct {
 // DetectDeviceMetadata collects device metadata for the current operating
 // system. Windows, Linux, and macOS are supported.
 func DetectDeviceMetadata(options DeviceMetadataOptions) (DeviceMetadata, error) {
-	switch runtime.GOOS {
-	case "windows":
-		return DetectWindowsDeviceMetadata(WindowsDeviceMetadataOptions(options))
-	case "linux":
-		return DetectLinuxDeviceMetadata(LinuxDeviceMetadataOptions(options))
-	case "darwin":
-		return DetectMacOSDeviceMetadata(MacOSDeviceMetadataOptions(options))
-	default:
-		return DeviceMetadata{}, invalidInput("device metadata detection is only supported on windows, linux, and macos")
-	}
+	return detectDeviceMetadata(options)
 }
 
 func loadOrCreateInstallID(path string) (string, error) {
@@ -155,7 +121,7 @@ func darwinDeviceFingerprint(platformUUID string) string {
 	return "darwin:v1:" + hex.EncodeToString(sum[:])
 }
 
-func buildMacOSDeviceMetadata(source macOSDeviceMetadataSource, options MacOSDeviceMetadataOptions) (DeviceMetadata, error) {
+func buildMacOSDeviceMetadata(source macOSDeviceMetadataSource, options DeviceMetadataOptions) (DeviceMetadata, error) {
 	fingerprint := darwinDeviceFingerprint(source.platformUUID)
 	if fingerprint == "" {
 		return DeviceMetadata{}, invalidInput("macos IOPlatformUUID is unavailable or invalid")
@@ -210,7 +176,7 @@ func normalizeMacOSArch(arch string) string {
 	}
 }
 
-func buildLinuxDeviceMetadata(source linuxDeviceMetadataSource, options LinuxDeviceMetadataOptions) (DeviceMetadata, error) {
+func buildLinuxDeviceMetadata(source linuxDeviceMetadataSource, options DeviceMetadataOptions) (DeviceMetadata, error) {
 	fingerprint := linuxDeviceFingerprint(source.machineID)
 	if fingerprint == "" {
 		return DeviceMetadata{}, invalidInput("linux machine-id is unavailable or invalid")

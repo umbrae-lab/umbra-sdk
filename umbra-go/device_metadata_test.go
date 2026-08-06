@@ -32,7 +32,7 @@ func TestBuildLinuxDeviceMetadata(t *testing.T) {
 			"VERSION_ID":  "24.04",
 			"PRETTY_NAME": "Ubuntu 24.04 LTS",
 		},
-	}, LinuxDeviceMetadataOptions{AppVersion: "1.0.0"})
+	}, DeviceMetadataOptions{AppVersion: "1.0.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestBuildMacOSDeviceMetadata(t *testing.T) {
 		buildVersion:   "24A335",
 		model:          "Mac14,2",
 		installID:      "install-123",
-	}, MacOSDeviceMetadataOptions{AppVersion: "1.0.0"})
+	}, DeviceMetadataOptions{AppVersion: "1.0.0"})
 	if err != nil {
 		t.Fatal(err)
 	}

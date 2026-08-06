@@ -9,9 +9,7 @@ import (
 	"strings"
 )
 
-// DetectMacOSDeviceMetadata collects macOS metadata suitable for device
-// registration display and audit fields.
-func DetectMacOSDeviceMetadata(options MacOSDeviceMetadataOptions) (DeviceMetadata, error) {
+func detectDeviceMetadata(options DeviceMetadataOptions) (DeviceMetadata, error) {
 	name, _ := os.Hostname()
 	platformUUID, err := readMacOSPlatformUUID()
 	if err != nil || darwinDeviceFingerprint(platformUUID) == "" {

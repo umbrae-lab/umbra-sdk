@@ -73,10 +73,8 @@ func main() {
 }
 ```
 
-`DetectDeviceMetadata` selects the Windows, Linux, or macOS collector for the
-current operating system. `DetectWindowsDeviceMetadata`,
-`DetectLinuxDeviceMetadata`, and `DetectMacOSDeviceMetadata` are also available
-for platform-specific use. All collectors include host name, runtime
+`DetectDeviceMetadata` selects the Windows, Linux, or macOS collector at build
+time for the target operating system. It includes host name, runtime
 architecture, a stable random `install_id`, and operating-system details.
 
 Windows produces a versioned `windows:v1:*` fingerprint from `MachineGuid`.

@@ -13,9 +13,7 @@ import (
 
 const windowsCurrentVersionKey = `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`
 
-// DetectWindowsDeviceMetadata collects Windows metadata suitable for device
-// registration display and audit fields.
-func DetectWindowsDeviceMetadata(options WindowsDeviceMetadataOptions) (DeviceMetadata, error) {
+func detectDeviceMetadata(options DeviceMetadataOptions) (DeviceMetadata, error) {
 	name, _ := os.Hostname()
 	registry := map[string]string{}
 	for _, value := range []string{"ProductName", "DisplayVersion", "CurrentBuildNumber", "UBR", "EditionID"} {
