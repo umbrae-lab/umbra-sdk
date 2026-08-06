@@ -2,10 +2,6 @@
 
 TypeScript SDK for Umbra desktop clients.
 
-Status: MVP SDK implementation.
-
-Package name: `@umbrae-labs/umbra-sdk`
-
 ## Install
 
 ```bash

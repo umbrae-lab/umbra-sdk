@@ -2,8 +2,6 @@
 
 Go SDK for Umbra desktop clients.
 
-Status: MVP SDK implementation.
-
 ## Install
 
 ```bash

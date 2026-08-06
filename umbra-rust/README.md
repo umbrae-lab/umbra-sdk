@@ -2,10 +2,6 @@
 
 Rust SDK for Umbra desktop clients.
 
-Status: MVP SDK implementation.
-
-Package name: `umbra-sdk`
-
 ## Recommended Desktop Usage
 
 The desktop client receives a setup package from Umbra admin/client-access. Keep
