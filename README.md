@@ -23,8 +23,3 @@ workflows. Support popular desktop development frameworks such as Electron, Taur
 - Backup upload and download helpers
 - Generic JSON exchange and snapshot clients with explicit conflict results
 - Same-origin endpoint defaults for Umbra deployments
-
-Structured synchronization is exposed independently from object backup in all
-three SDKs. It does not control DuckDB, SQLite, or application merge policy.
-Object backup categories are `db`, `full`, `game`, and `asset`; the legacy
-`sync` backup triple has been removed.
