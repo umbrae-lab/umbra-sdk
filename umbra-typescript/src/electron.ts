@@ -14,6 +14,7 @@ const execFileAsync = promisify(execFile)
 const windowsCurrentVersionKey = String.raw`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`
 const windowsDeviceFingerprintDomain = 'umbra-device-fingerprint:v1\0windows\0'
 const linuxDeviceFingerprintDomain = 'umbra-device-fingerprint:v1\0linux\0'
+const darwinDeviceFingerprintDomain = 'umbra-device-fingerprint:v1\0darwin\0'
 
 export interface DeviceMetadataOptions {
   appVersion?: string
@@ -24,6 +25,7 @@ export interface DeviceMetadataOptions {
 
 export interface WindowsDeviceMetadataOptions extends DeviceMetadataOptions {}
 export interface LinuxDeviceMetadataOptions extends DeviceMetadataOptions {}
+export interface MacOSDeviceMetadataOptions extends DeviceMetadataOptions {}
 
 export interface WindowsDeviceMetadataSource {
   hostname: string
@@ -42,14 +44,27 @@ export interface LinuxDeviceMetadataSource {
   machineId?: string
 }
 
+export interface MacOSDeviceMetadataSource {
+  hostname: string
+  arch: string
+  platformUuid?: string
+  productName?: string
+  productVersion?: string
+  buildVersion?: string
+  model?: string
+  installId?: string
+}
+
 export async function detectDeviceMetadata(options: DeviceMetadataOptions = {}): Promise<DeviceMetadata> {
   switch (process.platform) {
     case 'win32':
       return detectWindowsDeviceMetadata(options)
     case 'linux':
       return detectLinuxDeviceMetadata(options)
+    case 'darwin':
+      return detectMacOSDeviceMetadata(options)
     default:
-      throw UmbraError.invalidInput('device metadata detection is only supported on Windows and Linux')
+      throw UmbraError.invalidInput('device metadata detection is only supported on Windows, Linux, and macOS')
   }
 }
 
@@ -159,11 +174,76 @@ export function buildLinuxDeviceMetadata(
   }
 }
 
+export async function detectMacOSDeviceMetadata(options: MacOSDeviceMetadataOptions = {}): Promise<DeviceMetadata> {
+  if (process.platform !== 'darwin') {
+    throw UmbraError.invalidInput('macos device metadata detection is only supported on macOS')
+  }
+
+  const installId = options.installId?.trim()
+    || await loadOrCreateMacOSInstallId(options.installIdPath)
+    || undefined
+  const ioreg = await commandOutput('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice', '-k', 'IOPlatformUUID'])
+  const platformUuid = parseIORegStringValue(ioreg, 'IOPlatformUUID')
+  if (!darwinDeviceFingerprint(platformUuid)) {
+    throw UmbraError.invalidInput('macos IOPlatformUUID is unavailable or invalid')
+  }
+
+  const [productName, productVersion, buildVersion, model] = await Promise.all([
+    commandOutput('/usr/bin/sw_vers', ['-productName']),
+    commandOutput('/usr/bin/sw_vers', ['-productVersion']),
+    commandOutput('/usr/bin/sw_vers', ['-buildVersion']),
+    commandOutput('/usr/sbin/sysctl', ['-n', 'hw.model']),
+  ])
+
+  return markAutoCollectedDeviceMetadata(buildMacOSDeviceMetadata({
+    hostname: hostname(),
+    arch: process.arch,
+    platformUuid,
+    productName,
+    productVersion,
+    buildVersion,
+    model,
+    ...(installId ? { installId } : {}),
+  }, options))
+}
+
+export function buildMacOSDeviceMetadata(
+  source: MacOSDeviceMetadataSource,
+  options: MacOSDeviceMetadataOptions = {},
+): CollectedDeviceMetadataFields {
+  const fingerprint = darwinDeviceFingerprint(source.platformUuid ?? '')
+  if (!fingerprint) {
+    throw UmbraError.invalidInput('macos IOPlatformUUID is unavailable or invalid')
+  }
+  const metadata: Record<string, unknown> = { ...(options.metadata ?? {}) }
+  const installId = options.installId?.trim() || source.installId?.trim()
+  if (installId) metadata.install_id = installId
+  metadata.macos = {
+    product_name: source.productName?.trim() || '',
+    product_version: source.productVersion?.trim() || '',
+    build_version: source.buildVersion?.trim() || '',
+    model: source.model?.trim() || '',
+  }
+
+  return {
+    name: source.hostname.trim(),
+    platform: `darwin-${normalizeMacOSArch(source.arch)}`,
+    os_version: macOSVersion(source.productName, source.productVersion, source.buildVersion),
+    ...(options.appVersion?.trim() ? { app_version: options.appVersion.trim() } : {}),
+    fingerprint,
+    metadata,
+  }
+}
+
 export async function loadOrCreateWindowsInstallId(path?: string): Promise<string> {
   return loadOrCreateInstallId(path)
 }
 
 export async function loadOrCreateLinuxInstallId(path?: string): Promise<string> {
+  return loadOrCreateInstallId(path)
+}
+
+export async function loadOrCreateMacOSInstallId(path?: string): Promise<string> {
   return loadOrCreateInstallId(path)
 }
 
@@ -266,6 +346,23 @@ function linuxDeviceFingerprint(machineId: string) {
     .digest('hex')}`
 }
 
+function macOSVersion(productName?: string, productVersion?: string, buildVersion?: string) {
+  let version = productName?.trim() || 'macOS'
+  if (productVersion?.trim()) version += ` ${productVersion.trim()}`
+  if (buildVersion?.trim()) version += ` build ${buildVersion.trim()}`
+  return version
+}
+
+function darwinDeviceFingerprint(platformUuid: string) {
+  const compact = platformUuid.trim().replace(/^\{\s*|\s*\}$/g, '').trim().toLowerCase().replaceAll('-', '')
+  if (!/^[0-9a-f]{32}$/.test(compact)) return ''
+  const normalized = `${compact.slice(0, 8)}-${compact.slice(8, 12)}-${compact.slice(12, 16)}-${compact.slice(16, 20)}-${compact.slice(20)}`
+  return `darwin:v1:${createHash('sha256')
+    .update(darwinDeviceFingerprintDomain)
+    .update(normalized)
+    .digest('hex')}`
+}
+
 function normalizeWindowsArch(arch: string) {
   switch (arch) {
     case 'x64':
@@ -294,6 +391,41 @@ function normalizeLinuxArch(arch: string) {
       return 'arm64'
     default:
       return arch.trim().toLowerCase()
+  }
+}
+
+function normalizeMacOSArch(arch: string) {
+  switch (arch.trim().toLowerCase()) {
+    case 'x64':
+    case 'x86_64':
+    case 'amd64':
+      return 'amd64'
+    case 'aarch64':
+    case 'arm64':
+      return 'arm64'
+    default:
+      return arch.trim().toLowerCase()
+  }
+}
+
+export function parseIORegStringValue(output: string, key: string) {
+  const needle = `"${key}"`
+  for (const line of output.split(/\r?\n/)) {
+    if (!line.includes(needle)) continue
+    const separator = line.indexOf('=')
+    if (separator < 0) return ''
+    return line.slice(separator + 1).trim().replace(/^"|"$/g, '')
+  }
+  return ''
+}
+
+async function commandOutput(command: string, args: string[]) {
+  try {
+    const { stdout } = await execFileAsync(command, args, {})
+    return stdout.trim()
+  }
+  catch {
+    return ''
   }
 }
 

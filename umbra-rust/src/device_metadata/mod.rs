@@ -12,9 +12,12 @@ use crate::{device::DeviceMetadata, UmbraError};
 
 const WINDOWS_DEVICE_FINGERPRINT_DOMAIN: &[u8] = b"umbra-device-fingerprint:v1\0windows\0";
 const LINUX_DEVICE_FINGERPRINT_DOMAIN: &[u8] = b"umbra-device-fingerprint:v1\0linux\0";
+const DARWIN_DEVICE_FINGERPRINT_DOMAIN: &[u8] = b"umbra-device-fingerprint:v1\0darwin\0";
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(windows)]
 mod windows;
 
@@ -42,6 +45,14 @@ pub struct LinuxDeviceMetadataOptions {
     pub metadata: BTreeMap<String, Value>,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct MacOSDeviceMetadataOptions {
+    pub app_version: Option<String>,
+    pub install_id: Option<String>,
+    pub install_id_path: Option<PathBuf>,
+    pub metadata: BTreeMap<String, Value>,
+}
+
 impl From<DeviceMetadataOptions> for WindowsDeviceMetadataOptions {
     fn from(options: DeviceMetadataOptions) -> Self {
         Self {
@@ -54,6 +65,17 @@ impl From<DeviceMetadataOptions> for WindowsDeviceMetadataOptions {
 }
 
 impl From<DeviceMetadataOptions> for LinuxDeviceMetadataOptions {
+    fn from(options: DeviceMetadataOptions) -> Self {
+        Self {
+            app_version: options.app_version,
+            install_id: options.install_id,
+            install_id_path: options.install_id_path,
+            metadata: options.metadata,
+        }
+    }
+}
+
+impl From<DeviceMetadataOptions> for MacOSDeviceMetadataOptions {
     fn from(options: DeviceMetadataOptions) -> Self {
         Self {
             app_version: options.app_version,
@@ -83,6 +105,18 @@ pub struct LinuxDeviceMetadataSource {
     pub machine_id: Option<String>,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct MacOSDeviceMetadataSource {
+    pub hostname: String,
+    pub arch: String,
+    pub platform_uuid: Option<String>,
+    pub product_name: String,
+    pub product_version: String,
+    pub build_version: String,
+    pub model: String,
+    pub install_id: Option<String>,
+}
+
 pub fn detect_device_metadata(
     options: DeviceMetadataOptions,
 ) -> Result<DeviceMetadata, UmbraError> {
@@ -94,11 +128,15 @@ pub fn detect_device_metadata(
     {
         return detect_linux_device_metadata(options.into());
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    {
+        return detect_macos_device_metadata(options.into());
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         let _ = options;
         Err(UmbraError::invalid_input(
-            "device metadata detection is only supported on windows and linux",
+            "device metadata detection is only supported on windows, linux, and macos",
         ))
     }
 }
@@ -131,6 +169,22 @@ pub fn detect_linux_device_metadata(
         let _ = options;
         Err(UmbraError::invalid_input(
             "linux device metadata detection is only supported on linux",
+        ))
+    }
+}
+
+pub fn detect_macos_device_metadata(
+    options: MacOSDeviceMetadataOptions,
+) -> Result<DeviceMetadata, UmbraError> {
+    #[cfg(target_os = "macos")]
+    {
+        return build_macos_device_metadata(macos::detect_source(&options)?, options);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = options;
+        Err(UmbraError::invalid_input(
+            "macos device metadata detection is only supported on macos",
         ))
     }
 }
@@ -251,11 +305,81 @@ pub fn build_linux_device_metadata(
     ))
 }
 
+pub fn build_macos_device_metadata(
+    source: MacOSDeviceMetadataSource,
+    options: MacOSDeviceMetadataOptions,
+) -> Result<DeviceMetadata, UmbraError> {
+    let platform_uuid = source
+        .platform_uuid
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            UmbraError::invalid_input("macos IOPlatformUUID is unavailable or invalid")
+        })?;
+    let fingerprint = darwin_device_fingerprint(platform_uuid);
+    if fingerprint.is_empty() {
+        return Err(UmbraError::invalid_input(
+            "macos IOPlatformUUID is unavailable or invalid",
+        ));
+    }
+
+    let mut metadata = options.metadata;
+    let install_id = options
+        .install_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            source
+                .install_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned)
+        });
+    if let Some(install_id) = install_id {
+        metadata.insert("install_id".to_string(), serde_json::json!(install_id));
+    }
+    metadata.insert(
+        "macos".to_string(),
+        serde_json::json!({
+            "product_name": source.product_name.trim(),
+            "product_version": source.product_version.trim(),
+            "build_version": source.build_version.trim(),
+            "model": source.model.trim(),
+        }),
+    );
+
+    Ok(DeviceMetadata::auto_collected(
+        source.hostname.trim().to_owned(),
+        Some(format!("darwin-{}", normalize_macos_arch(&source.arch))),
+        Some(macos_version(
+            &source.product_name,
+            &source.product_version,
+            &source.build_version,
+        )),
+        options
+            .app_version
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
+        Some(fingerprint),
+        metadata,
+    ))
+}
+
 pub fn load_or_create_windows_install_id(path: impl AsRef<Path>) -> Result<String, UmbraError> {
     load_or_create_install_id(path)
 }
 
 pub fn load_or_create_linux_install_id(path: impl AsRef<Path>) -> Result<String, UmbraError> {
+    load_or_create_install_id(path)
+}
+
+pub fn load_or_create_macos_install_id(path: impl AsRef<Path>) -> Result<String, UmbraError> {
     load_or_create_install_id(path)
 }
 
@@ -388,6 +512,31 @@ fn normalize_linux_arch(arch: &str) -> &str {
     match arch.trim().to_lowercase().as_str() {
         "x86_64" | "x64" | "amd64" => "amd64",
         "x86" | "i386" | "i686" | "ia32" | "386" => "386",
+        "aarch64" | "arm64" => "arm64",
+        _ => arch.trim(),
+    }
+}
+
+fn macos_version(product_name: &str, product_version: &str, build_version: &str) -> String {
+    let product_name = match product_name.trim() {
+        "" => "macOS",
+        value => value,
+    };
+    let mut version = product_name.to_owned();
+    if !product_version.trim().is_empty() {
+        version.push(' ');
+        version.push_str(product_version.trim());
+    }
+    if !build_version.trim().is_empty() {
+        version.push_str(" build ");
+        version.push_str(build_version.trim());
+    }
+    version
+}
+
+fn normalize_macos_arch(arch: &str) -> &str {
+    match arch.trim().to_lowercase().as_str() {
+        "x86_64" | "x64" | "amd64" => "amd64",
         "aarch64" | "arm64" => "arm64",
         _ => arch.trim(),
     }
@@ -540,6 +689,56 @@ HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion
         assert!(first.starts_with("linux:v1:"));
         assert!(linux_device_fingerprint("uninitialized").is_empty());
     }
+
+    #[test]
+    fn builds_macos_device_metadata() {
+        let metadata = build_macos_device_metadata(
+            MacOSDeviceMetadataSource {
+                hostname: "LunaBook".to_string(),
+                arch: "aarch64".to_string(),
+                platform_uuid: Some("A5C090AA-D5D6-5D65-A2CF-FA679D28A69D".to_string()),
+                product_name: "macOS".to_string(),
+                product_version: "15.0".to_string(),
+                build_version: "24A335".to_string(),
+                model: "Mac14,2".to_string(),
+                install_id: Some("install-123".to_string()),
+            },
+            MacOSDeviceMetadataOptions {
+                app_version: Some("1.0.0".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(metadata.name, "LunaBook");
+        assert_eq!(metadata.platform.as_deref(), Some("darwin-arm64"));
+        assert_eq!(
+            metadata.os_version.as_deref(),
+            Some("macOS 15.0 build 24A335")
+        );
+        assert_eq!(metadata.app_version.as_deref(), Some("1.0.0"));
+        assert!(metadata
+            .fingerprint
+            .as_deref()
+            .is_some_and(|value| value.starts_with("darwin:v1:")));
+        assert_eq!(
+            metadata.metadata.get("install_id"),
+            Some(&serde_json::json!("install-123"))
+        );
+    }
+
+    #[test]
+    fn keeps_darwin_device_fingerprint_stable() {
+        let first = darwin_device_fingerprint("A5C090AA-D5D6-5D65-A2CF-FA679D28A69D");
+        let second = darwin_device_fingerprint(" {a5c090aa-d5d6-5d65-a2cf-fa679d28a69d} ");
+        assert_eq!(
+            first,
+            "darwin:v1:afac6b0209e293a69c46159de16c305babb697bf3365628f1f5895909f57b683"
+        );
+        assert_eq!(first, second);
+        assert!(first.starts_with("darwin:v1:"));
+        assert!(darwin_device_fingerprint("not-a-uuid").is_empty());
+    }
 }
 
 fn windows_device_fingerprint(machine_guid: &str) -> String {
@@ -567,4 +766,29 @@ fn linux_device_fingerprint(machine_id: &str) -> String {
     hasher.update(LINUX_DEVICE_FINGERPRINT_DOMAIN);
     hasher.update(normalized.as_bytes());
     format!("linux:v1:{:x}", hasher.finalize())
+}
+
+fn darwin_device_fingerprint(platform_uuid: &str) -> String {
+    let compact = platform_uuid
+        .trim()
+        .trim_start_matches('{')
+        .trim_end_matches('}')
+        .trim()
+        .to_lowercase()
+        .replace('-', "");
+    if compact.len() != 32 || !compact.bytes().all(|value| value.is_ascii_hexdigit()) {
+        return String::new();
+    }
+    let normalized = format!(
+        "{}-{}-{}-{}-{}",
+        &compact[..8],
+        &compact[8..12],
+        &compact[12..16],
+        &compact[16..20],
+        &compact[20..]
+    );
+    let mut hasher = Sha256::new();
+    hasher.update(DARWIN_DEVICE_FINGERPRINT_DOMAIN);
+    hasher.update(normalized.as_bytes());
+    format!("darwin:v1:{:x}", hasher.finalize())
 }

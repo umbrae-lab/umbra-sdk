@@ -15,6 +15,7 @@ import (
 const (
 	windowsDeviceFingerprintDomain = "umbra-device-fingerprint:v1\x00windows\x00"
 	linuxDeviceFingerprintDomain   = "umbra-device-fingerprint:v1\x00linux\x00"
+	darwinDeviceFingerprintDomain  = "umbra-device-fingerprint:v1\x00darwin\x00"
 )
 
 // DeviceMetadataOptions configures automatic device metadata detection.
@@ -43,6 +44,14 @@ type LinuxDeviceMetadataOptions struct {
 	Metadata      map[string]any
 }
 
+// MacOSDeviceMetadataOptions configures macOS device metadata detection.
+type MacOSDeviceMetadataOptions struct {
+	AppVersion    string
+	InstallID     string
+	InstallIDPath string
+	Metadata      map[string]any
+}
+
 type linuxDeviceMetadataSource struct {
 	hostname      string
 	arch          string
@@ -52,16 +61,29 @@ type linuxDeviceMetadataSource struct {
 	installID     string
 }
 
+type macOSDeviceMetadataSource struct {
+	hostname       string
+	arch           string
+	platformUUID   string
+	productName    string
+	productVersion string
+	buildVersion   string
+	model          string
+	installID      string
+}
+
 // DetectDeviceMetadata collects device metadata for the current operating
-// system. Windows and Linux are supported.
+// system. Windows, Linux, and macOS are supported.
 func DetectDeviceMetadata(options DeviceMetadataOptions) (DeviceMetadata, error) {
 	switch runtime.GOOS {
 	case "windows":
 		return DetectWindowsDeviceMetadata(WindowsDeviceMetadataOptions(options))
 	case "linux":
 		return DetectLinuxDeviceMetadata(LinuxDeviceMetadataOptions(options))
+	case "darwin":
+		return DetectMacOSDeviceMetadata(MacOSDeviceMetadataOptions(options))
 	default:
-		return DeviceMetadata{}, invalidInput("device metadata detection is only supported on windows and linux")
+		return DeviceMetadata{}, invalidInput("device metadata detection is only supported on windows, linux, and macos")
 	}
 }
 
@@ -118,6 +140,74 @@ func linuxDeviceFingerprint(machineID string) string {
 	}
 	sum := sha256.Sum256([]byte(linuxDeviceFingerprintDomain + normalized))
 	return "linux:v1:" + hex.EncodeToString(sum[:])
+}
+
+func darwinDeviceFingerprint(platformUUID string) string {
+	compact := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(strings.Trim(strings.TrimSpace(platformUUID), "{}"))), "-", "")
+	if len(compact) != 32 {
+		return ""
+	}
+	if _, err := hex.DecodeString(compact); err != nil {
+		return ""
+	}
+	normalized := compact[:8] + "-" + compact[8:12] + "-" + compact[12:16] + "-" + compact[16:20] + "-" + compact[20:]
+	sum := sha256.Sum256([]byte(darwinDeviceFingerprintDomain + normalized))
+	return "darwin:v1:" + hex.EncodeToString(sum[:])
+}
+
+func buildMacOSDeviceMetadata(source macOSDeviceMetadataSource, options MacOSDeviceMetadataOptions) (DeviceMetadata, error) {
+	fingerprint := darwinDeviceFingerprint(source.platformUUID)
+	if fingerprint == "" {
+		return DeviceMetadata{}, invalidInput("macos IOPlatformUUID is unavailable or invalid")
+	}
+	metadata := cloneMetadata(options.Metadata)
+	if installID := strings.TrimSpace(options.InstallID); installID != "" {
+		metadata["install_id"] = installID
+	} else if installID := strings.TrimSpace(source.installID); installID != "" {
+		metadata["install_id"] = installID
+	}
+	metadata["macos"] = map[string]any{
+		"product_name":    strings.TrimSpace(source.productName),
+		"product_version": strings.TrimSpace(source.productVersion),
+		"build_version":   strings.TrimSpace(source.buildVersion),
+		"model":           strings.TrimSpace(source.model),
+	}
+
+	return DeviceMetadata{
+		Name:          strings.TrimSpace(source.hostname),
+		Platform:      "darwin-" + normalizeMacOSArch(source.arch),
+		OSVersion:     macOSVersion(source.productName, source.productVersion, source.buildVersion),
+		AppVersion:    strings.TrimSpace(options.AppVersion),
+		Fingerprint:   fingerprint,
+		Metadata:      metadata,
+		autoCollected: true,
+	}, nil
+}
+
+func macOSVersion(productName, productVersion, buildVersion string) string {
+	productName = strings.TrimSpace(productName)
+	if productName == "" {
+		productName = "macOS"
+	}
+	version := productName
+	if productVersion = strings.TrimSpace(productVersion); productVersion != "" {
+		version += " " + productVersion
+	}
+	if buildVersion = strings.TrimSpace(buildVersion); buildVersion != "" {
+		version += " build " + buildVersion
+	}
+	return version
+}
+
+func normalizeMacOSArch(arch string) string {
+	switch strings.ToLower(strings.TrimSpace(arch)) {
+	case "x86_64", "x64", "amd64":
+		return "amd64"
+	case "aarch64", "arm64":
+		return "arm64"
+	default:
+		return strings.ToLower(strings.TrimSpace(arch))
+	}
 }
 
 func buildLinuxDeviceMetadata(source linuxDeviceMetadataSource, options LinuxDeviceMetadataOptions) (DeviceMetadata, error) {

@@ -29,10 +29,12 @@ pub use device::{
     DeviceRegistrationResult,
 };
 pub use device_metadata::{
-    build_linux_device_metadata, build_windows_device_metadata, detect_device_metadata,
-    detect_linux_device_metadata, detect_windows_device_metadata, load_or_create_linux_install_id,
-    load_or_create_windows_install_id, parse_os_release, parse_reg_query_value,
-    DeviceMetadataOptions, LinuxDeviceMetadataOptions, LinuxDeviceMetadataSource,
+    build_linux_device_metadata, build_macos_device_metadata, build_windows_device_metadata,
+    detect_device_metadata, detect_linux_device_metadata, detect_macos_device_metadata,
+    detect_windows_device_metadata, load_or_create_linux_install_id,
+    load_or_create_macos_install_id, load_or_create_windows_install_id, parse_os_release,
+    parse_reg_query_value, DeviceMetadataOptions, LinuxDeviceMetadataOptions,
+    LinuxDeviceMetadataSource, MacOSDeviceMetadataOptions, MacOSDeviceMetadataSource,
     WindowsDeviceMetadataOptions, WindowsDeviceMetadataSource,
 };
 pub use error::{ErrorKind, UmbraError};

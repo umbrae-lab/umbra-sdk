@@ -67,21 +67,23 @@ async fn main() -> Result<(), umbra_sdk::UmbraError> {
 }
 ```
 
-`detect_device_metadata` selects the Windows or Linux collector for the current
-operating system. `detect_windows_device_metadata` and
-`detect_linux_device_metadata` are also available for platform-specific use.
-Both collectors include host name, runtime architecture, a stable random
-`install_id`, and operating-system details.
+`detect_device_metadata` selects the Windows, Linux, or macOS collector for the
+current operating system. `detect_windows_device_metadata`,
+`detect_linux_device_metadata`, and `detect_macos_device_metadata` are also
+available for platform-specific use. All collectors include host name, runtime
+architecture, a stable random `install_id`, and operating-system details.
 
 Windows produces a versioned `windows:v1:*` fingerprint from `MachineGuid`.
 Linux produces a versioned `linux:v1:*` fingerprint from `/etc/machine-id`,
 falling back to `/var/lib/dbus/machine-id`, and reads distribution details from
-`/etc/os-release`. Only the SHA-256-derived fingerprint is included; the raw
+`/etc/os-release`. macOS produces a versioned `darwin:v1:*` fingerprint from
+`IOPlatformUUID` and reads version, build, and model details with standard
+system utilities. Only the SHA-256-derived fingerprint is included; the raw
 machine identifier remains local. The fingerprint is independent of install
-ID, host name, and app version. Reinstalling the operating system may change
-the source identifier. The fingerprint is a risk-control correlation key rather
-than hardware attestation; request trust still comes from the server-issued
-`device_id + device_secret`.
+ID, host name, and app version. Reinstalling the operating system or replacing
+the main logic board may change the source identifier. The fingerprint is a
+risk-control correlation key rather than hardware attestation; request trust
+still comes from the server-issued `device_id + device_secret`.
 Device registration only accepts metadata returned by SDK detection helpers.
 Manually constructed `DeviceMetadata` values are rejected by `register` and
 `ensure_registered`.

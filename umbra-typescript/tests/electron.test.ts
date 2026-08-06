@@ -4,10 +4,13 @@ import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildLinuxDeviceMetadata,
+  buildMacOSDeviceMetadata,
   buildWindowsDeviceMetadata,
+  detectMacOSDeviceMetadata,
   detectWindowsDeviceMetadata,
   loadOrCreateWindowsInstallId,
   parseOSRelease,
+  parseIORegStringValue,
   parseRegQueryValue,
 } from '../src/electron'
 
@@ -17,6 +20,26 @@ const execFileMock = vi.hoisted(() => vi.fn((
   _options: { windowsHide?: boolean },
   callback: (error: Error | null, result: { stdout: string, stderr: string }) => void,
 ) => {
+  if (_command === '/usr/sbin/ioreg') {
+    callback(null, {
+      stdout: '    "IOPlatformUUID" = "A5C090AA-D5D6-5D65-A2CF-FA679D28A69D"',
+      stderr: '',
+    })
+    return
+  }
+  if (_command === '/usr/bin/sw_vers') {
+    const values: Record<string, string> = {
+      '-productName': 'macOS',
+      '-productVersion': '15.0',
+      '-buildVersion': '24A335',
+    }
+    callback(null, { stdout: values[args[0] ?? ''] ?? '', stderr: '' })
+    return
+  }
+  if (_command === '/usr/sbin/sysctl') {
+    callback(null, { stdout: 'Mac14,2', stderr: '' })
+    return
+  }
   const value = args.at(-1) ?? ''
   callback(null, {
     stdout: `${value}    REG_SZ    test-value`,
@@ -189,5 +212,78 @@ describe('electron linux metadata helpers', () => {
       machineId: 'uninitialized',
       osRelease: {},
     })).toThrow('linux machine-id is unavailable or invalid')
+  })
+})
+
+describe('electron macos metadata helpers', () => {
+  it('parses IORegistry string values', () => {
+    const output = '    "IOPlatformUUID" = "A5C090AA-D5D6-5D65-A2CF-FA679D28A69D"'
+    expect(parseIORegStringValue(output, 'IOPlatformUUID')).toBe('A5C090AA-D5D6-5D65-A2CF-FA679D28A69D')
+  })
+
+  it('builds stable macOS device metadata', () => {
+    const first = buildMacOSDeviceMetadata({
+      hostname: 'LunaBook',
+      arch: 'arm64',
+      platformUuid: 'A5C090AA-D5D6-5D65-A2CF-FA679D28A69D',
+      productName: 'macOS',
+      productVersion: '15.0',
+      buildVersion: '24A335',
+      model: 'Mac14,2',
+      installId: 'install-123',
+    }, { appVersion: '1.0.0' })
+    const second = buildMacOSDeviceMetadata({
+      hostname: 'Renamed-LunaBook',
+      arch: 'aarch64',
+      platformUuid: ' {a5c090aa-d5d6-5d65-a2cf-fa679d28a69d} ',
+    })
+
+    expect(first).toMatchObject({
+      name: 'LunaBook',
+      platform: 'darwin-arm64',
+      os_version: 'macOS 15.0 build 24A335',
+      app_version: '1.0.0',
+    })
+    expect(first.fingerprint).toBe('darwin:v1:afac6b0209e293a69c46159de16c305babb697bf3365628f1f5895909f57b683')
+    expect(second.fingerprint).toBe(first.fingerprint)
+    expect(first.metadata?.install_id).toBe('install-123')
+    expect(first.metadata?.macos).toMatchObject({
+      product_name: 'macOS',
+      product_version: '15.0',
+      build_version: '24A335',
+      model: 'Mac14,2',
+    })
+  })
+
+  it('requires IOPlatformUUID for macOS metadata', () => {
+    expect(() => buildMacOSDeviceMetadata({
+      hostname: 'LunaBook',
+      arch: 'arm64',
+    })).toThrow('macos IOPlatformUUID is unavailable or invalid')
+
+    expect(() => buildMacOSDeviceMetadata({
+      hostname: 'LunaBook',
+      arch: 'arm64',
+      platformUuid: 'not-a-uuid',
+    })).toThrow('macos IOPlatformUUID is unavailable or invalid')
+  })
+
+  it('detects macOS metadata with system utilities', async () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    execFileMock.mockClear()
+
+    try {
+      await expect(detectMacOSDeviceMetadata({ installId: 'install-123' })).resolves.toMatchObject({
+        platform: `darwin-${process.arch === 'arm64' ? 'arm64' : 'amd64'}`,
+        os_version: 'macOS 15.0 build 24A335',
+        fingerprint: 'darwin:v1:afac6b0209e293a69c46159de16c305babb697bf3365628f1f5895909f57b683',
+      })
+    }
+    finally {
+      platform.mockRestore()
+    }
+
+    expect(execFileMock).toHaveBeenCalledTimes(5)
+    expect(execFileMock.mock.calls[0]?.[0]).toBe('/usr/sbin/ioreg')
   })
 })

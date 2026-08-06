@@ -64,6 +64,48 @@ func TestLinuxDeviceFingerprintRejectsInvalidMachineID(t *testing.T) {
 	}
 }
 
+func TestBuildMacOSDeviceMetadata(t *testing.T) {
+	metadata, err := buildMacOSDeviceMetadata(macOSDeviceMetadataSource{
+		hostname:       "LunaBook",
+		arch:           "aarch64",
+		platformUUID:   "A5C090AA-D5D6-5D65-A2CF-FA679D28A69D",
+		productName:    "macOS",
+		productVersion: "15.0",
+		buildVersion:   "24A335",
+		model:          "Mac14,2",
+		installID:      "install-123",
+	}, MacOSDeviceMetadataOptions{AppVersion: "1.0.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if metadata.Name != "LunaBook" || metadata.Platform != "darwin-arm64" || metadata.OSVersion != "macOS 15.0 build 24A335" {
+		t.Fatalf("unexpected macos metadata: %#v", metadata)
+	}
+	if metadata.AppVersion != "1.0.0" || !strings.HasPrefix(metadata.Fingerprint, "darwin:v1:") || !metadata.autoCollected {
+		t.Fatalf("incomplete macos metadata: %#v", metadata)
+	}
+	if metadata.Metadata["install_id"] != "install-123" {
+		t.Fatalf("install_id = %#v", metadata.Metadata["install_id"])
+	}
+}
+
+func TestDarwinDeviceFingerprintIsStable(t *testing.T) {
+	first := darwinDeviceFingerprint("A5C090AA-D5D6-5D65-A2CF-FA679D28A69D")
+	second := darwinDeviceFingerprint(" {a5c090aa-d5d6-5d65-a2cf-fa679d28a69d} ")
+	const want = "darwin:v1:afac6b0209e293a69c46159de16c305babb697bf3365628f1f5895909f57b683"
+	if first != want || second != first {
+		t.Fatalf("darwin fingerprints differ: %q != %q", first, second)
+	}
+}
+
+func TestDarwinDeviceFingerprintRejectsInvalidPlatformUUID(t *testing.T) {
+	for _, platformUUID := range []string{"", "not-a-uuid", strings.Repeat("g", 32)} {
+		if got := darwinDeviceFingerprint(platformUUID); got != "" {
+			t.Fatalf("darwinDeviceFingerprint(%q) = %q", platformUUID, got)
+		}
+	}
+}
+
 func TestParseOSRelease(t *testing.T) {
 	values := parseOSRelease("# comment\nID=ubuntu\nNAME='Ubuntu'\nPRETTY_NAME=\"Ubuntu 24.04 LTS\"\n")
 	if values["ID"] != "ubuntu" || values["NAME"] != "Ubuntu" || values["PRETTY_NAME"] != "Ubuntu 24.04 LTS" {

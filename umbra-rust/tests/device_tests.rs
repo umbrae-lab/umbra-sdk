@@ -8,7 +8,7 @@ use umbra_sdk::{
     TokenSet, TokenStore, UmbraClient,
 };
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[tokio::test]
 async fn registers_device_with_registration_signature_and_saves_credential() {
     let server = MockServer::start_async().await;

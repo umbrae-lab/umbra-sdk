@@ -16,7 +16,7 @@ pnpm add @umbrae-labs/umbra-sdk
 
 - `@umbrae-labs/umbra-sdk`: core SDK. Uses Web APIs: `fetch`, Web Crypto, and app-provided storage.
 - `@umbrae-labs/umbra-sdk/node`: Node helpers for token files, loopback callback, browser opening, file upload/download.
-- `@umbrae-labs/umbra-sdk/electron`: Electron main-process helpers. Re-exports `node` helpers and adds Windows and Linux device metadata detection.
+- `@umbrae-labs/umbra-sdk/electron`: Electron main-process helpers. Re-exports `node` helpers and adds Windows, Linux, and macOS device metadata detection.
 
 ## Recommended Electron Usage
 
@@ -72,18 +72,21 @@ await uploadFile(
 await client.logout()
 ```
 
-`detectDeviceMetadata` selects the Windows or Linux collector for the current
-operating system. `detectWindowsDeviceMetadata` and `detectLinuxDeviceMetadata`
-are also exported for platform-specific use. Windows derives a versioned
-`windows:v1:*` fingerprint from `MachineGuid`. Linux derives a versioned
-`linux:v1:*` fingerprint from `/etc/machine-id`, falling back to
+`detectDeviceMetadata` selects the Windows, Linux, or macOS collector for the
+current operating system. `detectWindowsDeviceMetadata`,
+`detectLinuxDeviceMetadata`, and `detectMacOSDeviceMetadata` are also exported
+for platform-specific use. Windows derives a versioned `windows:v1:*`
+fingerprint from `MachineGuid`. Linux derives a versioned `linux:v1:*`
+fingerprint from `/etc/machine-id`, falling back to
 `/var/lib/dbus/machine-id`, and reads distribution details from
-`/etc/os-release`. Only the SHA-256-derived fingerprint is included; the raw
+`/etc/os-release`. macOS derives a versioned `darwin:v1:*` fingerprint from
+`IOPlatformUUID` and reads version, build, and model details with standard
+system utilities. Only the SHA-256-derived fingerprint is included; the raw
 machine identifier remains local. The fingerprint is independent of install
-ID, host name, and app version. Reinstalling the operating system may change
-the source identifier. The fingerprint is a risk-control correlation key rather
-than hardware attestation; request trust still comes from the server-issued
-`device_id + device_secret`.
+ID, host name, and app version. Reinstalling the operating system or replacing
+the main logic board may change the source identifier. The fingerprint is a
+risk-control correlation key rather than hardware attestation; request trust
+still comes from the server-issued `device_id + device_secret`.
 Device registration only accepts metadata returned by SDK detection helpers.
 Plain object literals are rejected by `register` and `ensureRegistered`.
 
