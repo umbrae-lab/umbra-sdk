@@ -3,7 +3,6 @@
 package umbra
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -109,19 +108,4 @@ func windowsOSVersion(values map[string]string) string {
 		}
 	}
 	return strings.TrimSpace(version)
-}
-
-func cloneMetadata(in map[string]any) map[string]any {
-	out := make(map[string]any, len(in)+3)
-	for key, value := range in {
-		key = strings.TrimSpace(key)
-		if key != "" {
-			out[key] = value
-		}
-	}
-	return out
-}
-
-func unsupportedWindowsMetadataError() error {
-	return fmt.Errorf("windows metadata detection is only supported on windows")
 }

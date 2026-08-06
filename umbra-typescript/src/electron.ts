@@ -13,13 +13,17 @@ export * from './node'
 const execFileAsync = promisify(execFile)
 const windowsCurrentVersionKey = String.raw`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`
 const windowsDeviceFingerprintDomain = 'umbra-device-fingerprint:v1\0windows\0'
+const linuxDeviceFingerprintDomain = 'umbra-device-fingerprint:v1\0linux\0'
 
-export interface WindowsDeviceMetadataOptions {
+export interface DeviceMetadataOptions {
   appVersion?: string
   installId?: string
   installIdPath?: string
   metadata?: Record<string, unknown>
 }
+
+export interface WindowsDeviceMetadataOptions extends DeviceMetadataOptions {}
+export interface LinuxDeviceMetadataOptions extends DeviceMetadataOptions {}
 
 export interface WindowsDeviceMetadataSource {
   hostname: string
@@ -27,6 +31,26 @@ export interface WindowsDeviceMetadataSource {
   registry: Record<string, string>
   installId?: string
   machineGuid?: string
+}
+
+export interface LinuxDeviceMetadataSource {
+  hostname: string
+  arch: string
+  osRelease: Record<string, string>
+  kernelRelease?: string
+  installId?: string
+  machineId?: string
+}
+
+export async function detectDeviceMetadata(options: DeviceMetadataOptions = {}): Promise<DeviceMetadata> {
+  switch (process.platform) {
+    case 'win32':
+      return detectWindowsDeviceMetadata(options)
+    case 'linux':
+      return detectLinuxDeviceMetadata(options)
+    default:
+      throw UmbraError.invalidInput('device metadata detection is only supported on Windows and Linux')
+  }
 }
 
 export async function detectWindowsDeviceMetadata(options: WindowsDeviceMetadataOptions = {}): Promise<DeviceMetadata> {
@@ -80,7 +104,70 @@ export function buildWindowsDeviceMetadata(
   }
 }
 
+export async function detectLinuxDeviceMetadata(options: LinuxDeviceMetadataOptions = {}): Promise<DeviceMetadata> {
+  if (process.platform !== 'linux') {
+    throw UmbraError.invalidInput('linux device metadata detection is only supported on Linux')
+  }
+
+  const installId = options.installId?.trim()
+    || await loadOrCreateLinuxInstallId(options.installIdPath)
+    || undefined
+  const machineId = await readFirstNonemptyFile(['/etc/machine-id', '/var/lib/dbus/machine-id'])
+  if (!machineId) {
+    throw UmbraError.invalidInput('linux machine-id is unavailable or invalid')
+  }
+  const osRelease = parseOSRelease(
+    await readFirstNonemptyFile(['/etc/os-release', '/usr/lib/os-release']),
+  )
+  const kernelRelease = await readFirstNonemptyFile(['/proc/sys/kernel/osrelease'])
+
+  return markAutoCollectedDeviceMetadata(buildLinuxDeviceMetadata({
+    hostname: hostname(),
+    arch: process.arch,
+    osRelease,
+    kernelRelease,
+    ...(installId ? { installId } : {}),
+    machineId,
+  }, options))
+}
+
+export function buildLinuxDeviceMetadata(
+  source: LinuxDeviceMetadataSource,
+  options: LinuxDeviceMetadataOptions = {},
+): CollectedDeviceMetadataFields {
+  if (!source.machineId?.trim() || !/^[0-9a-f]{32}$/i.test(source.machineId.trim())) {
+    throw UmbraError.invalidInput('linux machine-id is unavailable or invalid')
+  }
+  const metadata: Record<string, unknown> = { ...(options.metadata ?? {}) }
+  const installId = options.installId?.trim() || source.installId?.trim()
+  if (installId) metadata.install_id = installId
+  metadata.linux = {
+    id: source.osRelease.ID?.trim() || '',
+    name: source.osRelease.NAME?.trim() || '',
+    version_id: source.osRelease.VERSION_ID?.trim() || '',
+    pretty_name: source.osRelease.PRETTY_NAME?.trim() || '',
+    kernel_release: source.kernelRelease?.trim() || '',
+  }
+
+  return {
+    name: source.hostname.trim(),
+    platform: `linux-${normalizeLinuxArch(source.arch)}`,
+    os_version: linuxOsVersion(source.osRelease),
+    ...(options.appVersion?.trim() ? { app_version: options.appVersion.trim() } : {}),
+    fingerprint: linuxDeviceFingerprint(source.machineId),
+    metadata,
+  }
+}
+
 export async function loadOrCreateWindowsInstallId(path?: string): Promise<string> {
+  return loadOrCreateInstallId(path)
+}
+
+export async function loadOrCreateLinuxInstallId(path?: string): Promise<string> {
+  return loadOrCreateInstallId(path)
+}
+
+async function loadOrCreateInstallId(path?: string): Promise<string> {
   const target = path?.trim()
   if (!target) return ''
   try {
@@ -95,6 +182,26 @@ export async function loadOrCreateWindowsInstallId(path?: string): Promise<strin
   if (dir && dir !== '.') await mkdir(dir, { recursive: true })
   await writeFile(target, `${installId}\n`, { mode: 0o600 })
   return installId
+}
+
+export function parseOSRelease(input: string): Record<string, string> {
+  const values: Record<string, string> = {}
+  for (const rawLine of input.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const separator = line.indexOf('=')
+    if (separator <= 0) continue
+    const key = line.slice(0, separator).trim()
+    let value = line.slice(separator + 1).trim()
+    if (value.length >= 2 && ((value.startsWith('"') && value.endsWith('"'))
+      || (value.startsWith("'") && value.endsWith("'")))) {
+      value = value.slice(1, -1)
+        .replaceAll('\\"', '"')
+        .replaceAll('\\\\', '\\')
+    }
+    values[key] = value
+  }
+  return values
 }
 
 export function parseRegQueryValue(output: string, value: string): string {
@@ -142,6 +249,23 @@ function windowsDeviceFingerprint(machineGuid: string) {
     .digest('hex')}`
 }
 
+function linuxOsVersion(values: Record<string, string>) {
+  const prettyName = values.PRETTY_NAME?.trim()
+  if (prettyName) return prettyName
+  const name = values.NAME?.trim() || 'Linux'
+  const version = values.VERSION?.trim() || values.VERSION_ID?.trim()
+  return version ? `${name} ${version}` : name
+}
+
+function linuxDeviceFingerprint(machineId: string) {
+  const normalized = machineId.trim().toLowerCase()
+  if (!/^[0-9a-f]{32}$/.test(normalized)) return ''
+  return `linux:v1:${createHash('sha256')
+    .update(linuxDeviceFingerprintDomain)
+    .update(normalized)
+    .digest('hex')}`
+}
+
 function normalizeWindowsArch(arch: string) {
   switch (arch) {
     case 'x64':
@@ -151,6 +275,39 @@ function normalizeWindowsArch(arch: string) {
     default:
       return arch
   }
+}
+
+function normalizeLinuxArch(arch: string) {
+  switch (arch.trim().toLowerCase()) {
+    case 'x64':
+    case 'x86_64':
+    case 'amd64':
+      return 'amd64'
+    case 'ia32':
+    case 'x86':
+    case 'i386':
+    case 'i686':
+    case '386':
+      return '386'
+    case 'aarch64':
+    case 'arm64':
+      return 'arm64'
+    default:
+      return arch.trim().toLowerCase()
+  }
+}
+
+async function readFirstNonemptyFile(paths: string[]) {
+  for (const path of paths) {
+    try {
+      const value = (await readFile(path, 'utf8')).trim()
+      if (value) return value
+    }
+    catch (error) {
+      if (!isNodeError(error)) throw error
+    }
+  }
+  return ''
 }
 
 function randomBase64Url(size: number) {

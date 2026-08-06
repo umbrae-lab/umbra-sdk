@@ -42,7 +42,7 @@ func TestLiveE2E(t *testing.T) {
 		username:   mustLiveEnv(t, "UMBRA_E2E_USERNAME"),
 		password:   mustLiveEnv(t, "UMBRA_E2E_PASSWORD"),
 	}
-	deviceMetadata, err := DetectWindowsDeviceMetadata(WindowsDeviceMetadataOptions{
+	deviceMetadata, err := DetectDeviceMetadata(DeviceMetadataOptions{
 		AppVersion: "e2e",
 	})
 	if err != nil {

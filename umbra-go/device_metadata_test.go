@@ -3,6 +3,7 @@ package umbra
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -15,6 +16,58 @@ func TestWindowsDeviceFingerprintIsStable(t *testing.T) {
 		if got := windowsDeviceFingerprint(machineGUID); got != want {
 			t.Fatalf("windowsDeviceFingerprint(%q) = %q, want %q", machineGUID, got, want)
 		}
+	}
+}
+
+func TestBuildLinuxDeviceMetadata(t *testing.T) {
+	metadata, err := buildLinuxDeviceMetadata(linuxDeviceMetadataSource{
+		hostname:      "luna-box",
+		arch:          "x86_64",
+		machineID:     "0123456789ABCDEF0123456789ABCDEF",
+		kernelRelease: "6.8.0-40-generic",
+		installID:     "install-123",
+		osRelease: map[string]string{
+			"ID":          "ubuntu",
+			"NAME":        "Ubuntu",
+			"VERSION_ID":  "24.04",
+			"PRETTY_NAME": "Ubuntu 24.04 LTS",
+		},
+	}, LinuxDeviceMetadataOptions{AppVersion: "1.0.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if metadata.Name != "luna-box" || metadata.Platform != "linux-amd64" || metadata.OSVersion != "Ubuntu 24.04 LTS" {
+		t.Fatalf("unexpected linux metadata: %#v", metadata)
+	}
+	if metadata.AppVersion != "1.0.0" || metadata.Fingerprint == "" || !metadata.autoCollected {
+		t.Fatalf("incomplete linux metadata: %#v", metadata)
+	}
+	if metadata.Metadata["install_id"] != "install-123" {
+		t.Fatalf("install_id = %#v", metadata.Metadata["install_id"])
+	}
+}
+
+func TestLinuxDeviceFingerprintIsStable(t *testing.T) {
+	first := linuxDeviceFingerprint("0123456789ABCDEF0123456789ABCDEF")
+	second := linuxDeviceFingerprint(" 0123456789abcdef0123456789abcdef\n")
+	const want = "linux:v1:92dffd64dfaca130a07f2c8e1d0fa58ccb01e6d9d26bbc40ab67ac3f8f12883a"
+	if first != want || second != first || !strings.HasPrefix(first, "linux:v1:") {
+		t.Fatalf("linux fingerprints differ: %q != %q", first, second)
+	}
+}
+
+func TestLinuxDeviceFingerprintRejectsInvalidMachineID(t *testing.T) {
+	for _, machineID := range []string{"", "uninitialized", "not-a-machine-id", strings.Repeat("g", 32)} {
+		if got := linuxDeviceFingerprint(machineID); got != "" {
+			t.Fatalf("linuxDeviceFingerprint(%q) = %q", machineID, got)
+		}
+	}
+}
+
+func TestParseOSRelease(t *testing.T) {
+	values := parseOSRelease("# comment\nID=ubuntu\nNAME='Ubuntu'\nPRETTY_NAME=\"Ubuntu 24.04 LTS\"\n")
+	if values["ID"] != "ubuntu" || values["NAME"] != "Ubuntu" || values["PRETTY_NAME"] != "Ubuntu 24.04 LTS" {
+		t.Fatalf("parseOSRelease() = %#v", values)
 	}
 }
 

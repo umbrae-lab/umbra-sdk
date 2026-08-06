@@ -16,18 +16,18 @@ pnpm add @umbrae-labs/umbra-sdk
 
 - `@umbrae-labs/umbra-sdk`: core SDK. Uses Web APIs: `fetch`, Web Crypto, and app-provided storage.
 - `@umbrae-labs/umbra-sdk/node`: Node helpers for token files, loopback callback, browser opening, file upload/download.
-- `@umbrae-labs/umbra-sdk/electron`: Electron main-process helpers. Re-exports `node` helpers and adds Windows device metadata detection.
+- `@umbrae-labs/umbra-sdk/electron`: Electron main-process helpers. Re-exports `node` helpers and adds Windows and Linux device metadata detection.
 
 ## Recommended Electron Usage
 
-Run Windows metadata detection in the Electron main process, then configure
+Run device metadata detection in the Electron main process, then configure
 device registration. `client.login()` performs OAuth login and registers the
 device when no stored `device_id + device_secret` exists.
 
 ```ts
 import { gameBackup, UmbraClient } from '@umbrae-labs/umbra-sdk'
 import {
-  detectWindowsDeviceMetadata,
+  detectDeviceMetadata,
   FileDeviceCredentialStore,
   FileTokenStore,
   LoopbackCallbackReceiver,
@@ -35,7 +35,7 @@ import {
   uploadFile,
 } from '@umbrae-labs/umbra-sdk/electron'
 
-const device = await detectWindowsDeviceMetadata({
+const device = await detectDeviceMetadata({
   appVersion: '1.0.0',
   installIdPath: 'device-install-id',
 })
@@ -72,10 +72,16 @@ await uploadFile(
 await client.logout()
 ```
 
-`detectWindowsDeviceMetadata` reads Windows version registry values and derives
-a versioned `windows:v1:*` fingerprint from `MachineGuid`. The fingerprint is
-independent of install ID, host name, and app version. Reinstalling Windows may reset
-`MachineGuid`. The fingerprint is a stable risk-control correlation key rather
+`detectDeviceMetadata` selects the Windows or Linux collector for the current
+operating system. `detectWindowsDeviceMetadata` and `detectLinuxDeviceMetadata`
+are also exported for platform-specific use. Windows derives a versioned
+`windows:v1:*` fingerprint from `MachineGuid`. Linux derives a versioned
+`linux:v1:*` fingerprint from `/etc/machine-id`, falling back to
+`/var/lib/dbus/machine-id`, and reads distribution details from
+`/etc/os-release`. Only the SHA-256-derived fingerprint is included; the raw
+machine identifier remains local. The fingerprint is independent of install
+ID, host name, and app version. Reinstalling the operating system may change
+the source identifier. The fingerprint is a risk-control correlation key rather
 than hardware attestation; request trust still comes from the server-issued
 `device_id + device_secret`.
 Device registration only accepts metadata returned by SDK detection helpers.
@@ -85,14 +91,14 @@ Plain object literals are rejected by `register` and `ensureRegistered`.
 
 The core entry can be used when the app supplies storage and does not need
 Node/Electron file helpers. For device registration, pass metadata collected by
-the platform helper, such as `detectWindowsDeviceMetadata` from the Electron
+the platform helper, such as `detectDeviceMetadata` from the Electron
 entry.
 
 ```ts
 import { MemoryDeviceCredentialStore, MemoryTokenStore, UmbraClient } from '@umbrae-labs/umbra-sdk'
-import { detectWindowsDeviceMetadata } from '@umbrae-labs/umbra-sdk/electron'
+import { detectDeviceMetadata } from '@umbrae-labs/umbra-sdk/electron'
 
-const device = await detectWindowsDeviceMetadata({ appVersion: '1.0.0' })
+const device = await detectDeviceMetadata({ appVersion: '1.0.0' })
 
 const client = new UmbraClient({
   baseUrl: 'https://umbra.example.com',
@@ -118,7 +124,7 @@ If you need separate control over OAuth login and device registration:
 ```ts
 await client.auth.login()
 
-const device = await detectWindowsDeviceMetadata({ appVersion: '1.0.0' })
+const device = await detectDeviceMetadata({ appVersion: '1.0.0' })
 
 await client.devices.ensureRegistered({
   registrationToken: 'umbra_reg_v1_ucd_xxx.secret_xxx',

@@ -3,9 +3,11 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  buildLinuxDeviceMetadata,
   buildWindowsDeviceMetadata,
   detectWindowsDeviceMetadata,
   loadOrCreateWindowsInstallId,
+  parseOSRelease,
   parseRegQueryValue,
 } from '../src/electron'
 
@@ -125,5 +127,67 @@ HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion
     finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('electron linux metadata helpers', () => {
+  it('parses os-release values', () => {
+    expect(parseOSRelease('ID=ubuntu\nNAME=\'Ubuntu\'\nPRETTY_NAME="Ubuntu 24.04 LTS"\n')).toEqual({
+      ID: 'ubuntu',
+      NAME: 'Ubuntu',
+      PRETTY_NAME: 'Ubuntu 24.04 LTS',
+    })
+  })
+
+  it('builds stable Linux device metadata', () => {
+    const first = buildLinuxDeviceMetadata({
+      hostname: 'luna-box',
+      arch: 'x86_64',
+      machineId: '0123456789ABCDEF0123456789ABCDEF',
+      installId: 'install-123',
+      kernelRelease: '6.8.0-40-generic',
+      osRelease: {
+        ID: 'ubuntu',
+        NAME: 'Ubuntu',
+        VERSION_ID: '24.04',
+        PRETTY_NAME: 'Ubuntu 24.04 LTS',
+      },
+    }, { appVersion: '1.0.0' })
+    const second = buildLinuxDeviceMetadata({
+      hostname: 'renamed-luna-box',
+      arch: 'x64',
+      machineId: ' 0123456789abcdef0123456789abcdef\n',
+      osRelease: {},
+    })
+
+    expect(first).toMatchObject({
+      name: 'luna-box',
+      platform: 'linux-amd64',
+      os_version: 'Ubuntu 24.04 LTS',
+      app_version: '1.0.0',
+    })
+    expect(first.fingerprint).toBe('linux:v1:92dffd64dfaca130a07f2c8e1d0fa58ccb01e6d9d26bbc40ab67ac3f8f12883a')
+    expect(second.fingerprint).toBe(first.fingerprint)
+    expect(first.metadata?.install_id).toBe('install-123')
+    expect(first.metadata?.linux).toMatchObject({
+      id: 'ubuntu',
+      version_id: '24.04',
+      kernel_release: '6.8.0-40-generic',
+    })
+  })
+
+  it('requires machine-id for Linux metadata', () => {
+    expect(() => buildLinuxDeviceMetadata({
+      hostname: 'luna-box',
+      arch: 'x64',
+      osRelease: {},
+    })).toThrow('linux machine-id is unavailable or invalid')
+
+    expect(() => buildLinuxDeviceMetadata({
+      hostname: 'luna-box',
+      arch: 'x64',
+      machineId: 'uninitialized',
+      osRelease: {},
+    })).toThrow('linux machine-id is unavailable or invalid')
   })
 })

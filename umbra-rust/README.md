@@ -14,14 +14,13 @@ let the SDK register the local device after OAuth login.
 
 ```rust
 use umbra_sdk::{
-    detect_windows_device_metadata, BackupAddress, DeviceRegistrationInput,
+    detect_device_metadata, BackupAddress, DeviceMetadataOptions, DeviceRegistrationInput,
     FileDeviceCredentialStore, FileTokenStore, UmbraClient, UploadOptions,
-    WindowsDeviceMetadataOptions,
 };
 
 #[tokio::main]
 async fn main() -> Result<(), umbra_sdk::UmbraError> {
-    let device = detect_windows_device_metadata(WindowsDeviceMetadataOptions {
+    let device = detect_device_metadata(DeviceMetadataOptions {
         app_version: Some("1.0.0".to_string()),
         install_id_path: Some("device-install-id".into()),
         ..Default::default()
@@ -68,12 +67,19 @@ async fn main() -> Result<(), umbra_sdk::UmbraError> {
 }
 ```
 
-`detect_windows_device_metadata` is Windows-only. It collects host name,
-runtime architecture, Windows version registry values, a stable random
-`install_id`, and a versioned `windows:v1:*` fingerprint derived from
-`MachineGuid`. The fingerprint is independent of install ID, host name, and app
-version. Reinstalling Windows may reset
-`MachineGuid`. The fingerprint is a stable risk-control correlation key rather
+`detect_device_metadata` selects the Windows or Linux collector for the current
+operating system. `detect_windows_device_metadata` and
+`detect_linux_device_metadata` are also available for platform-specific use.
+Both collectors include host name, runtime architecture, a stable random
+`install_id`, and operating-system details.
+
+Windows produces a versioned `windows:v1:*` fingerprint from `MachineGuid`.
+Linux produces a versioned `linux:v1:*` fingerprint from `/etc/machine-id`,
+falling back to `/var/lib/dbus/machine-id`, and reads distribution details from
+`/etc/os-release`. Only the SHA-256-derived fingerprint is included; the raw
+machine identifier remains local. The fingerprint is independent of install
+ID, host name, and app version. Reinstalling the operating system may change
+the source identifier. The fingerprint is a risk-control correlation key rather
 than hardware attestation; request trust still comes from the server-issued
 `device_id + device_secret`.
 Device registration only accepts metadata returned by SDK detection helpers.

@@ -2,13 +2,13 @@ use chrono::{Duration, Utc};
 use httpmock::{Method::POST, MockServer};
 use serde_json::json;
 use umbra_sdk::{
-    canonical_string, detect_windows_device_metadata, parse_registration_token, request_body_hash,
-    sign_canonical_string, DeviceCredential, DeviceCredentialStore, DeviceRegistrationInput,
-    MemoryDeviceCredentialStore, MemoryTokenStore, NoopBrowserOpener, TokenSet, TokenStore,
-    UmbraClient, WindowsDeviceMetadataOptions,
+    canonical_string, detect_device_metadata, parse_registration_token, request_body_hash,
+    sign_canonical_string, DeviceCredential, DeviceCredentialStore, DeviceMetadataOptions,
+    DeviceRegistrationInput, MemoryDeviceCredentialStore, MemoryTokenStore, NoopBrowserOpener,
+    TokenSet, TokenStore, UmbraClient,
 };
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[tokio::test]
 async fn registers_device_with_registration_signature_and_saves_credential() {
     let server = MockServer::start_async().await;
@@ -73,8 +73,8 @@ async fn registers_device_with_registration_signature_and_saves_credential() {
         .build()
         .expect("config");
     let client = UmbraClient::new(config).expect("client");
-    let device = detect_windows_device_metadata(WindowsDeviceMetadataOptions::default())
-        .expect("detect device metadata");
+    let device =
+        detect_device_metadata(DeviceMetadataOptions::default()).expect("detect device metadata");
 
     let result = client
         .devices()

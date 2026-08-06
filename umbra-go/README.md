@@ -28,7 +28,7 @@ import (
 func main() {
 	ctx := context.Background()
 
-	device, err := umbra.DetectWindowsDeviceMetadata(umbra.WindowsDeviceMetadataOptions{
+	device, err := umbra.DetectDeviceMetadata(umbra.DeviceMetadataOptions{
 		AppVersion:    "1.0.0",
 		InstallIDPath: "device-install-id",
 	})
@@ -73,12 +73,19 @@ func main() {
 }
 ```
 
-`DetectWindowsDeviceMetadata` is Windows-only. It collects host name, runtime
-architecture, Windows version registry values, a stable random `install_id`,
-and a versioned `windows:v1:*` fingerprint derived from `MachineGuid`. The
-fingerprint is independent of install ID, host name, and app version, so
-deleting local app data or device credentials does not change it. Reinstalling Windows may reset
-`MachineGuid`. The fingerprint is a stable risk-control correlation key, not
+`DetectDeviceMetadata` selects the Windows or Linux collector for the current
+operating system. `DetectWindowsDeviceMetadata` and `DetectLinuxDeviceMetadata`
+are also available for platform-specific use. Both collectors include host
+name, runtime architecture, a stable random `install_id`, and operating-system
+details.
+
+Windows produces a versioned `windows:v1:*` fingerprint from `MachineGuid`.
+Linux produces a versioned `linux:v1:*` fingerprint from `/etc/machine-id`,
+falling back to `/var/lib/dbus/machine-id`, and reads distribution details from
+`/etc/os-release`. Only the SHA-256-derived fingerprint is included; the raw
+machine identifier remains local. The fingerprint is independent of install
+ID, host name, and app version. Reinstalling the operating system may change
+the source identifier. The fingerprint is a risk-control correlation key, not
 hardware attestation; request trust still comes from the server-issued
 `device_id + device_secret`.
 
@@ -96,7 +103,7 @@ if _, err := client.Auth.Login(ctx); err != nil {
 	panic(err)
 }
 
-device, err := umbra.DetectWindowsDeviceMetadata(umbra.WindowsDeviceMetadataOptions{
+device, err := umbra.DetectDeviceMetadata(umbra.DeviceMetadataOptions{
 	AppVersion: "1.0.0",
 })
 if err != nil {

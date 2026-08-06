@@ -29,8 +29,11 @@ pub use device::{
     DeviceRegistrationResult,
 };
 pub use device_metadata::{
-    detect_windows_device_metadata, load_or_create_windows_install_id, parse_reg_query_value,
-    WindowsDeviceMetadataOptions,
+    build_linux_device_metadata, build_windows_device_metadata, detect_device_metadata,
+    detect_linux_device_metadata, detect_windows_device_metadata, load_or_create_linux_install_id,
+    load_or_create_windows_install_id, parse_os_release, parse_reg_query_value,
+    DeviceMetadataOptions, LinuxDeviceMetadataOptions, LinuxDeviceMetadataSource,
+    WindowsDeviceMetadataOptions, WindowsDeviceMetadataSource,
 };
 pub use error::{ErrorKind, UmbraError};
 pub use opener::{BrowserOpener, NoopBrowserOpener, SystemBrowserOpener};

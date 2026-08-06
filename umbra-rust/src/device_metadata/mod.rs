@@ -11,9 +11,20 @@ use sha2::{Digest, Sha256};
 use crate::{device::DeviceMetadata, UmbraError};
 
 const WINDOWS_DEVICE_FINGERPRINT_DOMAIN: &[u8] = b"umbra-device-fingerprint:v1\0windows\0";
+const LINUX_DEVICE_FINGERPRINT_DOMAIN: &[u8] = b"umbra-device-fingerprint:v1\0linux\0";
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(windows)]
 mod windows;
+
+#[derive(Debug, Clone, Default)]
+pub struct DeviceMetadataOptions {
+    pub app_version: Option<String>,
+    pub install_id: Option<String>,
+    pub install_id_path: Option<PathBuf>,
+    pub metadata: BTreeMap<String, Value>,
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct WindowsDeviceMetadataOptions {
@@ -24,12 +35,72 @@ pub struct WindowsDeviceMetadataOptions {
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct LinuxDeviceMetadataOptions {
+    pub app_version: Option<String>,
+    pub install_id: Option<String>,
+    pub install_id_path: Option<PathBuf>,
+    pub metadata: BTreeMap<String, Value>,
+}
+
+impl From<DeviceMetadataOptions> for WindowsDeviceMetadataOptions {
+    fn from(options: DeviceMetadataOptions) -> Self {
+        Self {
+            app_version: options.app_version,
+            install_id: options.install_id,
+            install_id_path: options.install_id_path,
+            metadata: options.metadata,
+        }
+    }
+}
+
+impl From<DeviceMetadataOptions> for LinuxDeviceMetadataOptions {
+    fn from(options: DeviceMetadataOptions) -> Self {
+        Self {
+            app_version: options.app_version,
+            install_id: options.install_id,
+            install_id_path: options.install_id_path,
+            metadata: options.metadata,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct WindowsDeviceMetadataSource {
     pub hostname: String,
     pub arch: String,
     pub registry: BTreeMap<String, String>,
     pub install_id: Option<String>,
     pub machine_guid: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LinuxDeviceMetadataSource {
+    pub hostname: String,
+    pub arch: String,
+    pub os_release: BTreeMap<String, String>,
+    pub kernel_release: String,
+    pub install_id: Option<String>,
+    pub machine_id: Option<String>,
+}
+
+pub fn detect_device_metadata(
+    options: DeviceMetadataOptions,
+) -> Result<DeviceMetadata, UmbraError> {
+    #[cfg(windows)]
+    {
+        return detect_windows_device_metadata(options.into());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        return detect_linux_device_metadata(options.into());
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = options;
+        Err(UmbraError::invalid_input(
+            "device metadata detection is only supported on windows and linux",
+        ))
+    }
 }
 
 pub fn detect_windows_device_metadata(
@@ -44,6 +115,22 @@ pub fn detect_windows_device_metadata(
         let _ = options;
         Err(UmbraError::invalid_input(
             "windows device metadata detection is only supported on windows",
+        ))
+    }
+}
+
+pub fn detect_linux_device_metadata(
+    options: LinuxDeviceMetadataOptions,
+) -> Result<DeviceMetadata, UmbraError> {
+    #[cfg(target_os = "linux")]
+    {
+        return build_linux_device_metadata(linux::detect_source(&options)?, options);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = options;
+        Err(UmbraError::invalid_input(
+            "linux device metadata detection is only supported on linux",
         ))
     }
 }
@@ -104,7 +191,75 @@ pub fn build_windows_device_metadata(
     ))
 }
 
+pub fn build_linux_device_metadata(
+    source: LinuxDeviceMetadataSource,
+    options: LinuxDeviceMetadataOptions,
+) -> Result<DeviceMetadata, UmbraError> {
+    let machine_id = source
+        .machine_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| UmbraError::invalid_input("linux machine-id is unavailable or invalid"))?;
+    let fingerprint = linux_device_fingerprint(machine_id);
+    if fingerprint.is_empty() {
+        return Err(UmbraError::invalid_input(
+            "linux machine-id is unavailable or invalid",
+        ));
+    }
+    let mut metadata = options.metadata;
+    let install_id = options
+        .install_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            source
+                .install_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned)
+        });
+    if let Some(install_id) = install_id {
+        metadata.insert("install_id".to_string(), serde_json::json!(install_id));
+    }
+    metadata.insert(
+        "linux".to_string(),
+        serde_json::json!({
+            "id": source.os_release.get("ID").cloned().unwrap_or_default(),
+            "name": source.os_release.get("NAME").cloned().unwrap_or_default(),
+            "version_id": source.os_release.get("VERSION_ID").cloned().unwrap_or_default(),
+            "pretty_name": source.os_release.get("PRETTY_NAME").cloned().unwrap_or_default(),
+            "kernel_release": source.kernel_release.trim(),
+        }),
+    );
+
+    Ok(DeviceMetadata::auto_collected(
+        source.hostname.trim().to_owned(),
+        Some(format!("linux-{}", normalize_linux_arch(&source.arch))),
+        Some(linux_os_version(&source.os_release)),
+        options
+            .app_version
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
+        Some(fingerprint),
+        metadata,
+    ))
+}
+
 pub fn load_or_create_windows_install_id(path: impl AsRef<Path>) -> Result<String, UmbraError> {
+    load_or_create_install_id(path)
+}
+
+pub fn load_or_create_linux_install_id(path: impl AsRef<Path>) -> Result<String, UmbraError> {
+    load_or_create_install_id(path)
+}
+
+fn load_or_create_install_id(path: impl AsRef<Path>) -> Result<String, UmbraError> {
     let path = path.as_ref();
     match std::fs::read_to_string(path) {
         Ok(value) if !value.trim().is_empty() => return Ok(value.trim().to_owned()),
@@ -120,6 +275,35 @@ pub fn load_or_create_windows_install_id(path: impl AsRef<Path>) -> Result<Strin
     }
     std::fs::write(path, format!("{install_id}\n"))?;
     Ok(install_id)
+}
+
+pub fn parse_os_release(input: &str) -> BTreeMap<String, String> {
+    let mut values = BTreeMap::new();
+    for line in input.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, raw_value)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        if key.is_empty() {
+            continue;
+        }
+        let raw_value = raw_value.trim();
+        let value = if raw_value.len() >= 2
+            && ((raw_value.starts_with('"') && raw_value.ends_with('"'))
+                || (raw_value.starts_with('\'') && raw_value.ends_with('\'')))
+        {
+            raw_value[1..raw_value.len() - 1]
+                .replace("\\\"", "\"")
+                .replace("\\\\", "\\")
+        } else {
+            raw_value.to_string()
+        };
+        values.insert(key.to_string(), value);
+    }
+    values
 }
 
 pub fn parse_reg_query_value(output: &str, value: &str) -> String {
@@ -173,6 +357,39 @@ fn normalize_windows_arch(arch: &str) -> &str {
         "x86_64" => "amd64",
         "x86" => "386",
         value => value,
+    }
+}
+
+fn linux_os_version(values: &BTreeMap<String, String>) -> String {
+    if let Some(pretty_name) = values.get("PRETTY_NAME").map(String::as_str) {
+        if !pretty_name.trim().is_empty() {
+            return pretty_name.trim().to_owned();
+        }
+    }
+    let name = values
+        .get("NAME")
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("Linux");
+    let version = values
+        .get("VERSION")
+        .or_else(|| values.get("VERSION_ID"))
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    match version {
+        Some(version) => format!("{name} {version}"),
+        None => name.to_owned(),
+    }
+}
+
+fn normalize_linux_arch(arch: &str) -> &str {
+    match arch.trim().to_lowercase().as_str() {
+        "x86_64" | "x64" | "amd64" => "amd64",
+        "x86" | "i386" | "i686" | "ia32" | "386" => "386",
+        "aarch64" | "arm64" => "arm64",
+        _ => arch.trim(),
     }
 }
 
@@ -275,6 +492,54 @@ HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion
         );
         assert_eq!(second, first);
     }
+
+    #[test]
+    fn builds_linux_device_metadata() {
+        let os_release = parse_os_release(
+            "ID=ubuntu\nNAME='Ubuntu'\nVERSION_ID=\"24.04\"\nPRETTY_NAME=\"Ubuntu 24.04 LTS\"\n",
+        );
+        let metadata = build_linux_device_metadata(
+            LinuxDeviceMetadataSource {
+                hostname: "luna-box".to_string(),
+                arch: "x86_64".to_string(),
+                os_release,
+                kernel_release: "6.8.0-40-generic".to_string(),
+                install_id: Some("install-123".to_string()),
+                machine_id: Some("0123456789ABCDEF0123456789ABCDEF".to_string()),
+            },
+            LinuxDeviceMetadataOptions {
+                app_version: Some("1.0.0".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(metadata.name, "luna-box");
+        assert_eq!(metadata.platform.as_deref(), Some("linux-amd64"));
+        assert_eq!(metadata.os_version.as_deref(), Some("Ubuntu 24.04 LTS"));
+        assert_eq!(metadata.app_version.as_deref(), Some("1.0.0"));
+        assert!(metadata
+            .fingerprint
+            .as_deref()
+            .is_some_and(|value| value.starts_with("linux:v1:")));
+        assert_eq!(
+            metadata.metadata.get("install_id"),
+            Some(&serde_json::json!("install-123"))
+        );
+    }
+
+    #[test]
+    fn keeps_linux_device_fingerprint_stable() {
+        let first = linux_device_fingerprint("0123456789ABCDEF0123456789ABCDEF");
+        let second = linux_device_fingerprint(" 0123456789abcdef0123456789abcdef\n");
+        assert_eq!(
+            first,
+            "linux:v1:92dffd64dfaca130a07f2c8e1d0fa58ccb01e6d9d26bbc40ab67ac3f8f12883a"
+        );
+        assert_eq!(first, second);
+        assert!(first.starts_with("linux:v1:"));
+        assert!(linux_device_fingerprint("uninitialized").is_empty());
+    }
 }
 
 fn windows_device_fingerprint(machine_guid: &str) -> String {
@@ -291,4 +556,15 @@ fn windows_device_fingerprint(machine_guid: &str) -> String {
     hasher.update(WINDOWS_DEVICE_FINGERPRINT_DOMAIN);
     hasher.update(normalized.as_bytes());
     format!("windows:v1:{:x}", hasher.finalize())
+}
+
+fn linux_device_fingerprint(machine_id: &str) -> String {
+    let normalized = machine_id.trim().to_lowercase();
+    if normalized.len() != 32 || !normalized.bytes().all(|value| value.is_ascii_hexdigit()) {
+        return String::new();
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(LINUX_DEVICE_FINGERPRINT_DOMAIN);
+    hasher.update(normalized.as_bytes());
+    format!("linux:v1:{:x}", hasher.finalize())
 }
