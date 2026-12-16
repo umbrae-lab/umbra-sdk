@@ -236,3 +236,34 @@ version, ZIP bytes and optional changelog. A nonempty `PublishToken` selects
 upload-only authentication. The SDK rejects redirects and verifies the receipt
 against the submitted bytes. See the [CLI](../umbra-cli/README.md) for project
 binding and preflight checks.
+
+## Public market client
+
+Use one anonymous client per tenant. Existing author operations on
+`client.Market` remain separate.
+
+```go
+func browse(ctx context.Context) error {
+    market, err := umbra.NewMarketClient(umbra.MarketConfig{
+        BaseURL: "https://api.umbrae.cc", CDNURL: "https://cdn.umbrae.cc",
+        Market: "lunabox",
+    })
+    if err != nil { return err }
+    page, err := market.ListPlugins(ctx, umbra.MarketQuery{
+        Category: "metadata", Sort: "updated", Page: 1, PageSize: 20,
+    })
+    if err != nil { return err }
+    for _, p := range page.Items { fmt.Println(p.ID, p.Name) }
+    return nil
+}
+```
+
+Use `market.ResolveVersion(ctx, id, umbra.MarketHost{APIVersion: 1, Version: "2.1.0"})`
+for the selected plugin. A nil result without an error means no compatible
+release. Display any `selected.Warning` before calling
+`market.DownloadVerified(ctx, *selected)`. After installation call
+`market.RecordInstall(ctx, id, selected.Version.Version, installationID)`.
+
+`market.CheckUpdates(ctx, installed, host)` accepts a `map[string]string`.
+For local ZIPs, use `market.FetchRevocations(ctx)` and
+`revocations.Match(id, version)`. Keep the last valid list when offline.

@@ -234,3 +234,29 @@ Advanced deployments can override any endpoint in the constructor config.
 - `registrationToken` and `deviceSecret` are sensitive. Do not store them in ordinary user-editable config.
 - `uploadFile` and `downloadFile` stream file content in Node/Electron instead of loading whole backup files into memory.
 - Loopback redirects should use `127.0.0.1`, not `localhost`, when using dynamic ports.
+
+## Public market client
+
+```ts
+import { MarketClient } from '@umbrae-labs/umbra-sdk'
+
+const market = new MarketClient({
+  baseUrl: 'https://api.umbrae.cc',
+  cdnUrl: 'https://cdn.umbrae.cc',
+  market: 'lunabox',
+})
+const [categories, banners, plugins] = await Promise.all([
+  market.categories(),
+  market.banners(),
+  market.listPlugins({ category: 'metadata', sort: 'updated', page: 1, pageSize: 20 }),
+])
+const host = { apiVersion: 1, version: '2.1.0' }
+const updates = await market.checkUpdates({ example: '1.0.0' }, host)
+```
+
+Call `await market.resolveVersion(id, host)` on selection. A null result
+means no compatible release. Show any `selected.warning` before calling
+`await market.downloadVerified(selected)` to obtain a verified Uint8Array.
+After installation call `market.recordInstall(id, selected.version.version, installationId)`.
+For local ZIPs, use `matchRevocation(await market.fetchRevocations(), id, version)`.
+Use a browser with Web Crypto and CDN CORS support or the Electron main process.

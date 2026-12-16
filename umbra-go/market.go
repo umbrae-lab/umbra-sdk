@@ -29,12 +29,6 @@ type MarketAuthor struct {
 	PluginCount int    `json:"plugin_count"`
 }
 
-type MarketCategory struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
-	Icon  string `json:"icon"`
-}
-
 type AuthorPlugin struct {
 	ID            uint64          `json:"id"`
 	Market        string          `json:"market"`
@@ -128,23 +122,6 @@ func (m *MarketClient) Categories(ctx context.Context, market string) ([]MarketC
 	var out marketList[MarketCategory]
 	err := m.publicGet(ctx, market, "/categories", nil, &out)
 	return out.Items, err
-}
-
-type PublicPlugin struct {
-	ID            string            `json:"id"`
-	Market        string            `json:"market"`
-	Name          map[string]string `json:"name"`
-	Description   map[string]string `json:"description"`
-	Author        string            `json:"author"`
-	Categories    []string          `json:"categories"`
-	LatestVersion string            `json:"latest_version"`
-}
-
-type PluginPage struct {
-	Items    []PublicPlugin `json:"items"`
-	Total    int            `json:"total"`
-	Page     int            `json:"page"`
-	PageSize int            `json:"page_size"`
 }
 
 func (m *MarketClient) Search(ctx context.Context, market, query, category string, page int) (*PluginPage, error) {

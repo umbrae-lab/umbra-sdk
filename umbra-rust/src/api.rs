@@ -267,7 +267,7 @@ fn current_unix_timestamp() -> Result<i64, UmbraError> {
     Ok(duration.as_secs() as i64)
 }
 
-async fn decode_envelope<T>(response: reqwest::Response) -> Result<T, UmbraError>
+pub(crate) async fn decode_envelope<T>(response: reqwest::Response) -> Result<T, UmbraError>
 where
     T: DeserializeOwned,
 {

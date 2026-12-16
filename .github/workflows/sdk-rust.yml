@@ -6,11 +6,13 @@ on:
     paths:
       - ".github/workflows/sdk-rust.yml"
       - "umbra-rust/**"
+      - "testdata/market.json"
   pull_request:
     branches: [main, master]
     paths:
       - ".github/workflows/sdk-rust.yml"
       - "umbra-rust/**"
+      - "testdata/market.json"
 
 jobs:
   rust-sdk:

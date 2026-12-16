@@ -7,6 +7,7 @@ mod config;
 mod device;
 mod device_metadata;
 mod error;
+mod market;
 mod opener;
 mod store;
 mod sync;
@@ -38,6 +39,7 @@ pub use device_metadata::{
     WindowsDeviceMetadataOptions, WindowsDeviceMetadataSource,
 };
 pub use error::{ErrorKind, UmbraError};
+pub use market::*;
 pub use opener::{BrowserOpener, NoopBrowserOpener, SystemBrowserOpener};
 pub use store::{
     DeviceCredentialStore, FileDeviceCredentialStore, FileTokenStore, MemoryDeviceCredentialStore,

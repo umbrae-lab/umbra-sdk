@@ -1,0 +1,227 @@
+{
+  "index": {
+    "schema": 1,
+    "tenant": "lunabox",
+    "revision": 8,
+    "generated_at": "2026-12-15T00:00:00Z",
+    "plugins": [
+      {
+        "id": "example",
+        "name": {
+          "en": "Example"
+        },
+        "description": null,
+        "author": "Alice",
+        "homepage": "",
+        "license": "MIT",
+        "repository": "",
+        "categories": [
+          "metadata"
+        ],
+        "keywords": [
+          "demo"
+        ],
+        "installs": 7,
+        "updated_at": "2026-12-15T00:00:00Z",
+        "icon": "",
+        "versions": [
+          {
+            "version": "1.9.9",
+            "api_version": 1,
+            "engines": {
+              "lunabox": "*"
+            },
+            "url": "CDN_ROOT/example.zip",
+            "sha256": "c46d1400699ed399b9bd94fa803d283f2914d14d97fb26736614e2a89dbab131",
+            "size": 8,
+            "published_at": "2026-12-15T00:00:00Z"
+          },
+          {
+            "version": "2.0.0",
+            "api_version": 1,
+            "engines": {
+              "lunabox": ">=3"
+            },
+            "url": "CDN_ROOT/example.zip",
+            "sha256": "c46d1400699ed399b9bd94fa803d283f2914d14d97fb26736614e2a89dbab131",
+            "size": 8,
+            "published_at": "2026-12-15T00:00:00Z"
+          },
+          {
+            "version": "1.10.0-rc.10",
+            "api_version": 1,
+            "engines": {
+              "lunabox": "~2.1 || >=4"
+            },
+            "url": "CDN_ROOT/example.zip",
+            "sha256": "c46d1400699ed399b9bd94fa803d283f2914d14d97fb26736614e2a89dbab131",
+            "size": 8,
+            "published_at": "2026-12-15T00:00:00Z"
+          },
+          {
+            "version": "1.10.0-rc.2",
+            "api_version": 1,
+            "engines": {
+              "lunabox": "*"
+            },
+            "url": "CDN_ROOT/example.zip",
+            "sha256": "c46d1400699ed399b9bd94fa803d283f2914d14d97fb26736614e2a89dbab131",
+            "size": 8,
+            "published_at": "2026-12-15T00:00:00Z"
+          },
+          {
+            "version": "1.10.0",
+            "api_version": 1,
+            "engines": {
+              "lunabox": "*"
+            },
+            "url": "CDN_ROOT/example.zip",
+            "sha256": "c46d1400699ed399b9bd94fa803d283f2914d14d97fb26736614e2a89dbab131",
+            "size": 8,
+            "published_at": "2026-12-15T00:00:00Z"
+          },
+          {
+            "version": "3.0.0",
+            "api_version": 2,
+            "engines": {
+              "lunabox": "*"
+            },
+            "url": "CDN_ROOT/example.zip",
+            "sha256": "c46d1400699ed399b9bd94fa803d283f2914d14d97fb26736614e2a89dbab131",
+            "size": 8,
+            "published_at": "2026-12-15T00:00:00Z"
+          },
+          {
+            "version": "1.10.0-rc.11",
+            "api_version": 1,
+            "engines": {
+              "lunabox": "<2"
+            },
+            "url": "CDN_ROOT/example.zip",
+            "sha256": "c46d1400699ed399b9bd94fa803d283f2914d14d97fb26736614e2a89dbab131",
+            "size": 8,
+            "published_at": "2026-12-15T00:00:00Z"
+          }
+        ]
+      }
+    ],
+    "collections": [
+      {
+        "id": "starter",
+        "name": "Starter",
+        "description": "",
+        "author": "Alice",
+        "plugins": [
+          "example"
+        ],
+        "downloads": 3,
+        "updated_at": "2026-12-15T00:00:00Z"
+      }
+    ]
+  },
+  "revocations": {
+    "schema": 1,
+    "tenant": "lunabox",
+    "revision": 8,
+    "generated_at": "2026-12-15T00:00:00Z",
+    "items": [
+      {
+        "id": "example",
+        "action": "disable",
+        "versions": [
+          "v1.10.0+meta"
+        ],
+        "revoked_at": "2026-12-15T00:00:00Z",
+        "reason": "disable reason"
+      },
+      {
+        "id": "example",
+        "action": "warn",
+        "versions": [
+          "1.10.0-rc.10"
+        ],
+        "revoked_at": "2026-12-15T00:00:00Z",
+        "reason": "warn reason"
+      },
+      {
+        "id": "local",
+        "action": "warn",
+        "versions": [
+          "1.0.0"
+        ],
+        "revoked_at": "2026-12-15T00:00:00Z",
+        "reason": "warn reason"
+      },
+      {
+        "id": "local",
+        "action": "disable",
+        "versions": [
+          "*"
+        ],
+        "revoked_at": "2026-12-15T00:00:00Z",
+        "reason": "disable reason"
+      }
+    ]
+  },
+  "plugin": {
+    "id": "example",
+    "name": {
+      "en": "Example"
+    },
+    "description": null,
+    "author": "Alice",
+    "homepage": "",
+    "license": "MIT",
+    "repository": "",
+    "categories": [
+      "metadata"
+    ],
+    "keywords": [
+      "demo"
+    ],
+    "installs": 7,
+    "updated_at": "2026-12-15T00:00:00Z",
+    "market": "lunabox",
+    "icon_url": "",
+    "latest_version": "3.0.0"
+  },
+  "collection": {
+    "id": "starter",
+    "market": "lunabox",
+    "name": "Starter",
+    "description": "",
+    "author": "Alice",
+    "downloads": 3,
+    "updated_at": "2026-12-15T00:00:00Z",
+    "preview_plugins": [
+      {
+        "plugin_key": "example",
+        "name": {
+          "en": "Example"
+        },
+        "icon_url": ""
+      }
+    ],
+    "plugin_count": 1,
+    "available_plugin_count": 1
+  },
+  "member": {
+    "plugin_id": 42,
+    "plugin_key": "example",
+    "name": {
+      "en": "Example"
+    },
+    "description": {},
+    "author": "Alice",
+    "icon_url": "",
+    "categories": [
+      "metadata"
+    ],
+    "installs": 7,
+    "latest_version": "3.0.0",
+    "download_url": "CDN_ROOT/example.zip",
+    "status": "listed",
+    "available": true
+  },
+  "payload": "PK\u0003\u0004test"
+}

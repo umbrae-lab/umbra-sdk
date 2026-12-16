@@ -208,3 +208,35 @@ Advanced deployments can override any endpoint in the builder.
 - `FileTokenStore` and `FileDeviceCredentialStore` are for development and examples. Production apps should use OS keychain-backed stores.
 - `registration_token` and `device_secret` are sensitive. Do not store them in ordinary user-editable config.
 - Loopback redirects should use `127.0.0.1`, not `localhost`, when using dynamic ports.
+
+## Public market client
+
+```rust
+use umbra_sdk::{MarketClient, MarketConfig, MarketHost, MarketQuery, UmbraError};
+
+async fn browse() -> Result<(), UmbraError> {
+    let market = MarketClient::new(MarketConfig {
+        base_url: "https://api.umbrae.cc".into(),
+        cdn_url: Some("https://cdn.umbrae.cc".into()),
+        market: "lunabox".into(),
+        ..Default::default()
+    })?;
+    let page = market.list_plugins(&MarketQuery {
+        category: "metadata".into(), sort: "updated".into(), page: 1, page_size: 20,
+        ..Default::default()
+    }).await?;
+    let host = MarketHost { api_version: 1, version: "2.1.0".into(), ..Default::default() };
+    for plugin in page.items {
+        println!("{} {:?}", plugin.id, plugin.name);
+    }
+    Ok(())
+}
+```
+
+Use `market.resolve_version(id, &host).await?` on selection. A result of
+`None` means no compatible release. Show any `selected.warning` before
+`market.download_verified(&selected).await?`. Call
+`market.record_install(id, &selected.version.version, installation_id)` after
+installation. Pass a `BTreeMap<String, String>` to
+`market.check_updates(&installed, &host)`. For local ZIPs, fetch revocations
+and call `revocations.match_version(id, version)`.

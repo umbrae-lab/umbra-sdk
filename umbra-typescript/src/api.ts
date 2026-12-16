@@ -108,7 +108,7 @@ export class ApiClient {
   }
 }
 
-async function decodeEnvelope<T>(response: Response): Promise<T> {
+export async function decodeEnvelope<T>(response: Response): Promise<T> {
   const text = await response.text()
   let envelope: Envelope<T>
   try {
