@@ -35,3 +35,4 @@ umbra-go/*.test
 
 umbra-cli/umbra
 umbra-cli/umbra.exe
+umbra-cli/dist/

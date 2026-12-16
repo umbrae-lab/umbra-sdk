@@ -24,6 +24,12 @@ workflows. Support popular desktop development frameworks such as Electron, Taur
 - Generic JSON exchange and snapshot clients with explicit conflict results
 - Same-origin endpoint defaults for Umbra deployments
 
+## CLI distribution
+
+See [installation options](umbra-cli/README.md#install-a-release) for npm,
+npx and GitHub Releases. The CLI has independent `cli-vX.Y.Z` tags. SDK releases
+keep using `vX.Y.Z`. See [release setup](RELEASING.md) for npm trusted publishing.
+
 ## Plugin market
 
 Game managers can browse a tenant's market without account login or device

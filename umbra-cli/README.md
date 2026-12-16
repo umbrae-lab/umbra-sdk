@@ -3,6 +3,43 @@
 Umbra CLI manages one platform account and publishes existing ZIPs to Umbra.
 Each plugin directory binds to one market. The CLI never executes plugin code.
 
+## Install a release
+
+Use Node.js 18 or newer with the npm launcher. After publication, install it
+globally or run it once with npx.
+
+```sh
+npm install --global @umbrae-labs/umbra-cli
+umbra --version
+npx --yes @umbrae-labs/umbra-cli --help
+```
+
+For repeatable agent and CI runs, pin a version in the project and commit the
+lockfile. Use the local executable with `npm exec`.
+
+```sh
+npm install --save-dev --save-exact @umbrae-labs/umbra-cli
+npm exec -- umbra plugin validate dist/example-1.0.0.zip --json
+```
+
+The launcher runs the matching native binary. Keep optional dependencies
+enabled. If the platform package is missing, reinstall with
+`npm install --include=optional`. Installation uses no postinstall scripts.
+
+For a standalone executable, find a `cli-vX.Y.Z` tag in
+[GitHub Releases](https://github.com/Umbrae-Labs/umbra-sdk/releases).
+Choose your OS and architecture, compare the archive's SHA-256 with
+`SHA256SUMS`, and extract `umbra` or `umbra.exe` to a directory on PATH.
+The standalone executable runs without Node.js or Go.
+
+| OS | npm platform | Release archive prefix |
+| --- | --- | --- |
+| macOS | darwin-x64, darwin-arm64 | umbra-cli-VERSION-darwin |
+| Linux | linux-x64, linux-arm64 | umbra-cli-VERSION-linux |
+| Windows | win32-x64, win32-arm64 | umbra-cli-VERSION-windows |
+
+Archive names use `amd64` for x64 and `arm64` for ARM64.
+
 ## Install from a checkout
 
 From the SDK repository root, use Go 1.25.7 or newer.

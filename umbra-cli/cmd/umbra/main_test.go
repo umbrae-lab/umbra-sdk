@@ -221,3 +221,17 @@ func TestWithdrawOnlyBoundPendingVersion(t *testing.T) {
 		t.Fatalf("withdrawals=%d", deletes.Load())
 	}
 }
+
+func TestVersionWithoutConfig(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	check(t, os.Mkdir(filepath.Join(dir, "umbra"), 0700))
+	check(t, os.WriteFile(filepath.Join(dir, "umbra", "config.json"), []byte("invalid"), 0600))
+	var out bytes.Buffer
+	if run(t.Context(), []string{"--version"}, &out, &out) != 0 || out.String() != version+"\n" {
+		t.Fatal(out.String())
+	}
+	if !strings.Contains(invoke(t, true, "version"), `"version":"`+version+`"`) {
+		t.Fatal("missing version in JSON")
+	}
+}

@@ -50,8 +50,10 @@ jobs:
 
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
 
-  typescript:
-    name: Publish TypeScript SDK
+  build-typescript:
+    name: Build TypeScript SDK
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     needs: version
     timeout-minutes: 20
@@ -65,10 +67,9 @@ jobs:
         with:
           version: 10
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: lts/*
-          registry-url: https://registry.npmjs.org
+          node-version: ^24.15.0
           cache: pnpm
           cache-dependency-path: umbra-typescript/pnpm-lock.yaml
 
@@ -78,27 +79,40 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Pack dry run
-        run: pnpm pack --dry-run
-
-      - name: Check npm version
-        id: npm
-        shell: bash
+      - name: Pack the tested SDK
         run: |
-          set -euo pipefail
+          pnpm typecheck
+          pnpm test
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: typescript-sdk
+          path: ${{ runner.temp }}/umbrae-labs-umbra-sdk-*.tgz
+          if-no-files-found: error
 
-          if npm view "@umbrae-labs/umbra-sdk@${{ needs.version.outputs.version }}" version >/dev/null 2>&1; then
-            echo "published=true" >> "${GITHUB_OUTPUT}"
-            echo "@umbrae-labs/umbra-sdk@${{ needs.version.outputs.version }} is already published"
-          else
-            echo "published=false" >> "${GITHUB_OUTPUT}"
-          fi
-
+  typescript:
+    name: Publish TypeScript SDK via OIDC
+    needs: build-typescript
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ^24.15.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: typescript-sdk
+          path: dist
       - name: Publish to npm
-        if: steps.npm.outputs.published != 'true'
-        run: pnpm publish --access public --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: node .github/scripts/publish-npm.mjs dist/*.tgz
 
   rust:
     name: Publish Rust SDK

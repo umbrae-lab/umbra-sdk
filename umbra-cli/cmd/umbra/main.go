@@ -17,8 +17,12 @@ import (
 	umbra "github.com/Umbrae-Labs/umbra-sdk/umbra-go"
 )
 
+// Release builds set version with -ldflags "-X main.version=...".
+var version = "dev"
+
 const usage = `Usage: umbra <command> [--json] [--non-interactive]
 
+  --version
   login | whoami | logout
   market list
   market categories --market KEY
@@ -52,6 +56,14 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) int {
 	structured := slices.Contains(args, "--json")
 	noninteractive := slices.Contains(args, "--non-interactive")
 	args = slices.DeleteFunc(args, func(s string) bool { return s == "--json" || s == "--non-interactive" })
+	if len(args) == 1 && (args[0] == "--version" || args[0] == "version") {
+		if structured {
+			_ = json.NewEncoder(out).Encode(map[string]any{"success": true, "data": map[string]string{"version": version}})
+		} else {
+			fmt.Fprintln(out, version)
+		}
+		return 0
+	}
 	if len(args) == 0 || slices.Contains(args, "--help") || args[0] == "help" || args[0] == "-h" {
 		if structured {
 			_ = json.NewEncoder(out).Encode(map[string]any{"success": true, "data": usage})

@@ -1,0 +1,120 @@
+name: Umbra CLI Release
+
+on:
+  push:
+    tags: ['cli-v*.*.*']
+  pull_request:
+    paths:
+      - '.github/workflows/cli-release.yml'
+      - '.github/scripts/publish-npm.mjs'
+      - 'umbra-cli/**'
+      - 'umbra-go/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: umbra-cli
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: umbra-cli/go.mod
+          cache-dependency-path: umbra-cli/go.sum
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ^24.15.0
+          package-manager-cache: false
+      - run: go test ./...
+      - name: Build six archives and seven npm packages
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            node scripts/build.mjs "$GITHUB_REF_NAME"
+          else
+            node scripts/build.mjs
+          fi
+      - name: Verify checksums and test local npm installs
+        run: |
+          (cd dist/release && sha256sum --check SHA256SUMS)
+          node scripts/verify.mjs
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: cli-release
+          path: |
+            umbra-cli/dist/npm
+            umbra-cli/dist/release
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ^24.15.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: cli-release
+          path: dist
+      - name: Publish platform packages followed by the launcher via OIDC
+        run: node .github/scripts/publish-npm.mjs dist/npm/*.tgz
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: cli-release
+          path: dist
+      - name: Verify the published CLI
+        uses: actions/setup-node@v6
+        with:
+          node-version: ^24.15.0
+          package-manager-cache: false
+      - name: Test the public npm package
+        run: |
+          version="${GITHUB_REF_NAME#cli-v}"
+          actual=$(npx --yes --ignore-scripts "@umbrae-labs/umbra-cli@$version" --version)
+          test "$actual" = "$version"
+      - name: Publish GitHub release with checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: dist/release
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS
+          tag="$GITHUB_REF_NAME"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --draft --title "Umbra CLI ${tag#cli-v}" --generate-notes
+          fi
+          if [[ "$(gh release view "$tag" --json isDraft --jq '.isDraft')" == true ]]; then
+            gh release upload "$tag" --clobber *.tar.gz *.zip SHA256SUMS
+            gh release edit "$tag" --draft=false --latest=false
+          fi
