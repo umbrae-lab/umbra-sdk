@@ -8,6 +8,10 @@ on:
         description: 'Version in X.Y.Z format, e.g. 0.1.0'
         required: true
         type: string
+      resume_run_id:
+        description: 'Optional original CLI release run ID to reuse its tagged artifacts'
+        required: false
+        type: string
 
 env:
   RELEASE_VERSION: ${{ inputs.version }}
@@ -23,6 +27,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     defaults:
       run:
         working-directory: umbra-cli
@@ -31,6 +38,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@v5
+        if: inputs.resume_run_id == ''
         with:
           go-version-file: umbra-cli/go.mod
           cache-dependency-path: umbra-cli/go.sum
@@ -41,8 +49,32 @@ jobs:
       - name: Set the CLI version
         working-directory: .
         run: node .github/scripts/prepare-release.mjs cli
+      - name: Verify the original release run and tag
+        if: inputs.resume_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.resume_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid release run ID"; exit 1; }
+          repo="repos/$GITHUB_REPOSITORY"
+          sha=$(gh api "$repo/git/ref/tags/cli-v$RELEASE_VERSION" --jq '.object.sha')
+          gh api "$repo/actions/runs/$RUN_ID" | jq -e --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" '
+            .head_repository.full_name == $repo and .head_sha == $sha and
+            .event == "workflow_dispatch" and .status == "completed" and
+            .path == ".github/workflows/cli-release.yml"'
+      - name: Restore original CLI artifacts
+        if: inputs.resume_run_id != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: cli-release
+          path: umbra-cli/dist
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.resume_run_id }}
       - run: go test ./...
+        if: inputs.resume_run_id == ''
       - name: Build six archives and seven npm packages
+        if: inputs.resume_run_id == ''
         run: node scripts/build.mjs "cli-v$RELEASE_VERSION"
       - name: Verify checksums and test local npm installs
         run: |
@@ -65,13 +97,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Tag the tested commit
+        if: inputs.resume_run_id == ''
         run: git push origin "${GITHUB_SHA}:refs/tags/cli-v$RELEASE_VERSION"
 
   publish:
     needs: tag
     runs-on: ubuntu-latest
     environment: npm
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write

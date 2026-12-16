@@ -16,7 +16,7 @@ on:
       - "testdata/market.json"
       - "umbra-cli/**"
       - ".github/scripts/prepare-release*.mjs"
-      - ".github/scripts/publish-npm.mjs"
+      - ".github/scripts/publish-npm*.mjs"
       - ".github/workflows/cli-release.yml"
       - ".github/workflows/sdk-release.yml"
 
@@ -62,7 +62,7 @@ jobs:
         with:
           node-version: ^24.15.0
           package-manager-cache: false
-      - run: node --test .github/scripts/prepare-release.test.mjs
+      - run: node --test .github/scripts/*.test.mjs
       - name: Verify local CLI packages
         working-directory: umbra-cli
         run: |
