@@ -13,6 +13,7 @@ type Client struct {
 	Backup  *BackupClient
 	Devices *DeviceClient
 	Sync    *SyncClient
+	Market  *MarketClient
 
 	config    Config
 	endpoints endpoints
@@ -56,6 +57,7 @@ func New(cfg Config) (*Client, error) {
 		http: normalized.HTTPClient,
 	}
 	c.Sync = &SyncClient{api: c.api}
+	c.Market = &MarketClient{api: c.api}
 	return c, nil
 }
 

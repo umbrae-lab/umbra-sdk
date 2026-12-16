@@ -23,3 +23,9 @@ workflows. Support popular desktop development frameworks such as Electron, Taur
 - Backup upload and download helpers
 - Generic JSON exchange and snapshot clients with explicit conflict results
 - Same-origin endpoint defaults for Umbra deployments
+
+## Plugin market
+
+The [Umbra CLI](umbra-cli/README.md) uses the Go SDK for market searches,
+author login, project binding and version uploads. The CLI keeps its keyring
+and semantic version dependencies in a separate Go module.

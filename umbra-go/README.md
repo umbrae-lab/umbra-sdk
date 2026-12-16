@@ -224,3 +224,15 @@ Advanced deployments can override any endpoint in `Config`.
 - `registration_token` and `device_secret` are sensitive. Do not store them in ordinary user-editable config.
 - Loopback redirects should use `127.0.0.1`, not `localhost`, when using random ports.
 - Public releases are fetched from `github.com/Umbrae-Labs/umbra-sdk/umbra-go`.
+
+## Plugin market
+
+`client.Market` exposes anonymous `Categories` and `Search` queries.
+`Author`, `Markets`, `Plugins`, `Plugin`, `Claim` and `Withdraw` use a platform
+OAuth session. The desktop tenant session is scoped to its tenant services.
+
+`Upload` takes an `UploadPluginInput` with the market key, numeric plugin ID,
+version, ZIP bytes and optional changelog. A nonempty `PublishToken` selects
+upload-only authentication. The SDK rejects redirects and verifies the receipt
+against the submitted bytes. See the [CLI](../umbra-cli/README.md) for project
+binding and preflight checks.

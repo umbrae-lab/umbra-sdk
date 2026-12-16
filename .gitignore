@@ -32,3 +32,6 @@ umbra-rust/target/
 umbra-go/bin/
 umbra-go/coverage.out
 umbra-go/*.test
+
+umbra-cli/umbra
+umbra-cli/umbra.exe

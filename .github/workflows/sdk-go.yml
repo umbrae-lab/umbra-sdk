@@ -6,11 +6,13 @@ on:
     paths:
       - ".github/workflows/sdk-go.yml"
       - "umbra-go/**"
+      - "umbra-cli/**"
   pull_request:
     branches: [main, master]
     paths:
       - ".github/workflows/sdk-go.yml"
       - "umbra-go/**"
+      - "umbra-cli/**"
 
 jobs:
   go-sdk:
@@ -32,4 +34,8 @@ jobs:
           go-version-file: umbra-go/go.mod
 
       - name: Test
+        run: go test ./...
+
+      - name: Test CLI
+        working-directory: umbra-cli
         run: go test ./...
