@@ -48,8 +48,8 @@ client.backups()
 ### TypeScript
 
 ```ts
-import { gameBackup } from '@umbrae-labs/umbra-sdk'
-import { uploadFile } from '@umbrae-labs/umbra-sdk/node'
+import { gameBackup } from '@umbrae-lab/sdk'
+import { uploadFile } from '@umbrae-lab/sdk/node'
 
 await uploadFile(client.backups, gameBackup('mc', 'v1'), 'world.zip')
 ```

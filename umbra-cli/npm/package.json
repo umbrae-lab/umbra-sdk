@@ -1,12 +1,12 @@
 {
-  "name": "@umbrae-labs/umbra-cli",
+  "name": "@umbrae-lab/cli",
   "version": "0.1.0",
   "private": true,
   "description": "Umbra plugin market CLI for authors, agents and CI",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Umbrae-Labs/umbra-sdk.git",
+    "url": "git+https://github.com/umbrae-lab/umbra-sdk.git",
     "directory": "umbra-cli"
   },
   "bin": {

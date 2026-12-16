@@ -4,16 +4,16 @@ Umbra CLI 使用一个平台账号管理多个市场中的插件。插件项目�
 
 ## 安装
 
-npm 启动器要求 Node.js 18 或更高版本。全局安装后使用 `umbra`，临时调用可执行 `npx --yes @umbrae-labs/umbra-cli --help`。
+npm 启动器要求 Node.js 18 或更高版本。全局安装后使用 `umbra`，临时调用可执行 `npx --yes @umbrae-lab/cli --help`。
 
 ```sh
-npm install --global @umbrae-labs/umbra-cli
+npm install --global @umbrae-lab/cli
 umbra --version
 ```
 
-npm 根据系统和架构安装对应的可选依赖。缺少平台包时，使用 `--include=optional` 重新安装。项目内使用 `npm install --save-dev --save-exact @umbrae-labs/umbra-cli` 固定版本，提交锁文件，通过 `npm exec -- umbra` 调用。
+npm 根据系统和架构安装对应的可选依赖。缺少平台包时，使用 `--include=optional` 重新安装。项目内使用 `npm install --save-dev --save-exact @umbrae-lab/cli` 固定版本，提交锁文件，通过 `npm exec -- umbra` 调用。
 
-独立程序可从 [GitHub Releases](https://github.com/Umbrae-Labs/umbra-sdk/releases) 的 `cli-vX.Y.Z` 版本下载。根据操作系统选择 `darwin`、`linux` 或 `windows`，架构选择 `amd64` 或 `arm64`。使用 `SHA256SUMS` 核对压缩包摘要，将解压得到的 `umbra` 或 `umbra.exe` 放入 PATH 中的目录。
+独立程序可从 [GitHub Releases](https://github.com/umbrae-lab/umbra-sdk/releases) 的 `cli-vX.Y.Z` 版本下载。根据操作系统选择 `darwin`、`linux` 或 `windows`，架构选择 `amd64` 或 `arm64`。使用 `SHA256SUMS` 核对压缩包摘要，将解压得到的 `umbra` 或 `umbra.exe` 放入 PATH 中的目录。
 
 从源码安装时，在 SDK 仓库根目录执行以下命令。[CLI 模块](../umbra-cli/go.mod) 使用相邻的 Go SDK 源码，要求 Go 1.25.7 或更高版本。
 

@@ -12,6 +12,7 @@ import { digest, dist, name, packages, tag, tarball, targets, version } from './
 const run = promisify(execFile)
 const temp = mkdtempSync(join(tmpdir(), 'umbra-cli-test-'))
 const spec = name + '@' + version
+const scopeName = name.split('/')[0]
 const metadata = new Map()
 const server = createServer((req, res) => {
   const key = decodeURIComponent(req.url.slice(1))
@@ -52,7 +53,7 @@ async function test() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const registry = 'http://127.0.0.1:' + server.address().port + '/'
   const config = join(temp, 'npmrc')
-  writeFileSync(config, 'registry=' + registry + '\n@umbrae-labs:registry=' + registry + '\n')
+  writeFileSync(config, 'registry=' + registry + '\n' + scopeName + ':registry=' + registry + '\n')
   const env = {
     ...process.env, npm_config_userconfig: config, npm_config_cache: join(temp, 'cache'),
     npm_config_audit: 'false', npm_config_ignore_scripts: 'true', npm_config_fetch_retries: '0',
@@ -73,8 +74,8 @@ async function test() {
     mkdirSync(cwd)
     writeFileSync(join(cwd, 'package.json'), '{}')
     await run('npm', ['install', '--include=optional', '--os=' + os, '--cpu=' + cpu, spec], { cwd, env })
-    const scope = join(cwd, 'node_modules/@umbrae-labs')
-    assert.deepEqual(readdirSync(scope).sort(), ['umbra-cli', basename(packageName)])
+    const scope = join(cwd, 'node_modules', scopeName)
+    assert.deepEqual(readdirSync(scope).sort(), [basename(name), basename(packageName)])
     const installed = join(cwd, 'node_modules', packageName, 'bin', binary)
     const asset = 'umbra-cli-' + version + '-' + goos + '-' + goarch + (os === 'win32' ? '.zip' : '.tar.gz')
     const file = join(assets, asset)

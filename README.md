@@ -6,7 +6,7 @@ Umbra SDK connects game managers to Umbra for sign-in, cloud backups, data sync 
 | --- | --- |
 | [Go SDK](umbra-go/) | `github.com/Umbrae-Labs/umbra-sdk/umbra-go` |
 | [Rust SDK](umbra-rust/) | `umbra-sdk` |
-| [TypeScript SDK](umbra-typescript/) | `@umbrae-labs/umbra-sdk` |
-| [Umbra CLI](umbra-cli/) | `@umbrae-labs/umbra-cli` |
+| [TypeScript SDK](umbra-typescript/) | `@umbrae-lab/sdk` |
+| [Umbra CLI](umbra-cli/) | `@umbrae-lab/cli` |
 
 [Documentation](docs/README.md)

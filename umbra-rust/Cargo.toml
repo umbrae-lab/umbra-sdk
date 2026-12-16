@@ -4,7 +4,7 @@ version = "0.3.0"
 edition = "2021"
 description = "Rust SDK for Umbra desktop clients"
 license = "MIT"
-repository = "https://github.com/Umbrae-Labs/umbra-sdk"
+repository = "https://github.com/umbrae-lab/umbra-sdk"
 readme = "README.md"
 
 [dependencies]

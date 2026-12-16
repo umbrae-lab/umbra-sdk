@@ -66,7 +66,7 @@ pub async fn browse() -> Result<(), UmbraError> {
 ### TypeScript
 
 ```ts
-import { MarketClient } from '@umbrae-labs/umbra-sdk'
+import { MarketClient } from '@umbrae-lab/sdk'
 
 const market = new MarketClient({
   baseUrl: 'https://api.umbrae.cc',

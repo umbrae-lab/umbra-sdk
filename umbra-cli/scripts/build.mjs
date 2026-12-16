@@ -17,9 +17,11 @@ for (const dir of [assets, npm, stage]) {
 
 function pack(dir, pkg) {
   writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg, null, 2) + '\n')
-  const [result] = JSON.parse(execFileSync('npm', [
+  const packed = JSON.parse(execFileSync('npm', [
     'pack', '--json', '--ignore-scripts', '--pack-destination', npm,
   ], { cwd: dir, encoding: 'utf8' }))
+  // npm 11 returns an array and npm 12 keys the result by package name.
+  const result = Array.isArray(packed) ? packed[0] : packed[pkg.name]
   const sum = 'sha512-' + digest(tarball(pkg.name), 'sha512', 'base64')
   if (result.integrity !== sum || result.version !== version || result.name !== pkg.name) {
     throw new Error('Unexpected npm tarball for ' + pkg.name)

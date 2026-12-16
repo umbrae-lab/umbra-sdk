@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | Go | `go get github.com/Umbrae-Labs/umbra-sdk/umbra-go@latest` | [client.go](../umbra-go/client.go) |
 | Rust | `cargo add umbra-sdk` | [client.rs](../umbra-rust/src/client.rs) |
-| TypeScript | `pnpm add @umbrae-labs/umbra-sdk` | [client.ts](../umbra-typescript/src/client.ts) |
+| TypeScript | `pnpm add @umbrae-lab/sdk` | [client.ts](../umbra-typescript/src/client.ts) |
 
-TypeScript 主入口使用 Fetch 和 Web Crypto。Node.js 的文件传输和本地回调工具位于 `@umbrae-labs/umbra-sdk/node`。Electron 主进程使用 `@umbrae-labs/umbra-sdk/electron`，该入口还提供系统信息采集工具。
+TypeScript 主入口使用 Fetch 和 Web Crypto。Node.js 的文件传输和本地回调工具位于 `@umbrae-lab/sdk/node`。Electron 主进程使用 `@umbrae-lab/sdk/electron`，该入口还提供系统信息采集工具。
 
 ## 服务地址
 
@@ -132,14 +132,14 @@ async fn main() -> Result<(), umbra_sdk::UmbraError> {
 ### TypeScript
 
 ```ts
-import { UmbraClient } from '@umbrae-labs/umbra-sdk'
+import { UmbraClient } from '@umbrae-lab/sdk'
 import {
   detectDeviceMetadata,
   FileDeviceCredentialStore,
   FileTokenStore,
   LoopbackCallbackReceiver,
   SystemBrowserOpener,
-} from '@umbrae-labs/umbra-sdk/electron'
+} from '@umbrae-lab/sdk/electron'
 
 const device = await detectDeviceMetadata({
   appVersion: '1.0.0',

@@ -8,4 +8,4 @@ cargo add umbra-sdk
 
 Use `UmbraClient::builder()` for account and device services. For a public plugin catalog, use `MarketClient::new`.
 
-[Desktop setup](https://github.com/Umbrae-Labs/umbra-sdk/blob/main/docs/desktop.md#rust) · [Backups](https://github.com/Umbrae-Labs/umbra-sdk/blob/main/docs/backup.md#rust) · [Sync](https://github.com/Umbrae-Labs/umbra-sdk/blob/main/docs/sync.md#rust) · [Plugin market](https://github.com/Umbrae-Labs/umbra-sdk/blob/main/docs/market.md#rust)
+[Desktop setup](https://github.com/umbrae-lab/umbra-sdk/blob/main/docs/desktop.md#rust) · [Backups](https://github.com/umbrae-lab/umbra-sdk/blob/main/docs/backup.md#rust) · [Sync](https://github.com/umbrae-lab/umbra-sdk/blob/main/docs/sync.md#rust) · [Plugin market](https://github.com/umbrae-lab/umbra-sdk/blob/main/docs/market.md#rust)

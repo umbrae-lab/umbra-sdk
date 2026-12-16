@@ -5,10 +5,11 @@ import { readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { releaseTag } from './prepare-release.mjs'
 
 const registry = 'https://registry.npmjs.org'
-const cli = '@umbrae-labs/umbra-cli'
-const sdk = '@umbrae-labs/umbra-sdk'
+const cli = '@umbrae-lab/cli'
+const sdk = '@umbrae-lab/sdk'
 
 export function releasePlan(files, tag) {
   const entries = files.map(file => {
@@ -75,9 +76,10 @@ export async function publishAll(plan, get = lookup, send = publish) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (!process.env.ACTIONS_ID_TOKEN_REQUEST_URL || !process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN ||
-      process.env.GITHUB_REF_TYPE !== 'tag') {
-    throw new Error('Publishing requires a GitHub Actions tag run with OIDC')
+      process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || process.env.GITHUB_REF_TYPE !== 'branch') {
+    throw new Error('Publishing requires a manual GitHub Actions run on a branch with OIDC')
   }
-  const plan = releasePlan(process.argv.slice(2).map(file => resolve(file)), process.env.GITHUB_REF_NAME)
+  const tag = releaseTag(process.argv[2], process.env.RELEASE_VERSION)
+  const plan = releasePlan(process.argv.slice(3).map(file => resolve(file)), tag)
   await publishAll(plan)
 }

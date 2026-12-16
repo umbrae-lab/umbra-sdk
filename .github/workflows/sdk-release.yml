@@ -1,98 +1,91 @@
 name: SDK Release
+run-name: Release SDK ${{ inputs.version }} from ${{ github.ref_name }}
 
 on:
-  push:
-    tags:
-      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version in X.Y.Z format, e.g. 0.4.0'
+        required: true
+        type: string
+
+env:
+  RELEASE_VERSION: ${{ inputs.version }}
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: sdk-release-${{ github.ref_name }}
+  group: sdk-release
   cancel-in-progress: false
 
 jobs:
-  version:
-    name: Validate version
+  build:
+    name: Test SDKs and prepare packages
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      version: ${{ steps.version.outputs.version }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Validate tag and package versions
-        id: version
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          tag="${GITHUB_REF_NAME}"
-          if [[ ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Tag must match vX.Y.Z, got ${tag}" >&2
-            exit 1
-          fi
-
-          version="${tag#v}"
-          ts_version="$(node -p "require('./umbra-typescript/package.json').version")"
-          rust_version="$(awk -F ' *= *' '/^version *=/ { gsub(/"/, "", $2); print $2; exit }' umbra-rust/Cargo.toml)"
-
-          if [[ "${ts_version}" != "${version}" ]]; then
-            echo "umbra-typescript/package.json version ${ts_version} does not match tag ${version}" >&2
-            exit 1
-          fi
-
-          if [[ "${rust_version}" != "${version}" ]]; then
-            echo "umbra-rust/Cargo.toml version ${rust_version} does not match tag ${version}" >&2
-            exit 1
-          fi
-
-          echo "version=${version}" >> "${GITHUB_OUTPUT}"
-
-  build-typescript:
-    name: Build TypeScript SDK
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    needs: version
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: umbra-typescript
-    steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: umbra-go/go.mod
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
       - uses: pnpm/action-setup@v4
         with:
           version: 10
-
       - uses: actions/setup-node@v6
         with:
           node-version: ^24.15.0
           cache: pnpm
           cache-dependency-path: umbra-typescript/pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build
-        run: pnpm build
-
-      - name: Pack the tested SDK
+      - name: Set the TypeScript and Rust versions
+        run: node .github/scripts/prepare-release.mjs sdk
+      - name: Test Go
+        working-directory: umbra-go
+        run: go test ./...
+      - name: Test and package Rust
+        working-directory: umbra-rust
         run: |
+          cargo test --locked
+          cargo package --locked --allow-dirty
+      - name: Test and pack TypeScript
+        working-directory: umbra-typescript
+        run: |
+          pnpm install --frozen-lockfile
           pnpm typecheck
           pnpm test
+          pnpm build
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
       - uses: actions/upload-artifact@v7
         with:
           name: typescript-sdk
-          path: ${{ runner.temp }}/umbrae-labs-umbra-sdk-*.tgz
+          path: ${{ runner.temp }}/umbrae-lab-sdk-*.tgz
           if-no-files-found: error
+
+  tag:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Tag the tested commit
+        run: |
+          go_ref="refs/tags/umbra-go/v$RELEASE_VERSION"
+          existing=$(git ls-remote --refs origin "$go_ref")
+          if [[ -n "$existing" && "${existing%%[[:space:]]*}" != "$GITHUB_SHA" ]]; then
+            echo "::error::$go_ref belongs to another commit"
+            exit 1
+          fi
+          git push origin "${GITHUB_SHA}:refs/tags/v$RELEASE_VERSION"
 
   typescript:
     name: Publish TypeScript SDK via OIDC
-    needs: build-typescript
+    needs: tag
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: npm
@@ -112,106 +105,51 @@ jobs:
           name: typescript-sdk
           path: dist
       - name: Publish to npm
-        run: node .github/scripts/publish-npm.mjs dist/*.tgz
+        run: node .github/scripts/publish-npm.mjs sdk dist/*.tgz
 
   rust:
     name: Publish Rust SDK
     runs-on: ubuntu-latest
-    needs: version
+    needs: tag
     timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: umbra-rust
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-
+      - name: Prepare the same Rust version as the tested package
+        run: node .github/scripts/prepare-release.mjs sdk
       - name: Check crates.io version
         id: crates
-        shell: bash
         run: |
-          set -euo pipefail
-
-          exists="$(python3 - <<'PY'
-          import json
-          import sys
-          import urllib.request
-
-          version = "${{ needs.version.outputs.version }}"
-          url = "https://crates.io/api/v1/crates/umbra-sdk/versions"
-
-          try:
-              with urllib.request.urlopen(url, timeout=20) as response:
-                  payload = json.load(response)
-          except Exception:
-              print("false")
-              sys.exit(0)
-
-          print("true" if any(item.get("num") == version for item in payload.get("versions", [])) else "false")
-          PY
-          )"
-
-          echo "published=${exists}" >> "${GITHUB_OUTPUT}"
-          if [[ "${exists}" == "true" ]]; then
-            echo "umbra-sdk ${{ needs.version.outputs.version }} is already published"
-          fi
-
+          curl --fail --silent --show-error --retry 3 -A "umbra-sdk-release (https://github.com/umbrae-lab/umbra-sdk)" \
+            https://crates.io/api/v1/crates/umbra-sdk/versions > "$RUNNER_TEMP/versions.json"
+          exists=$(jq --arg v "$RELEASE_VERSION" 'any(.versions[]; .num == $v)' "$RUNNER_TEMP/versions.json")
+          echo "published=$exists" >> "$GITHUB_OUTPUT"
       - name: Publish to crates.io
         if: steps.crates.outputs.published != 'true'
-        run: cargo publish --locked
+        working-directory: umbra-rust
+        # Only the version in Cargo.toml and Cargo.lock differs from the selected commit.
+        run: cargo publish --locked --allow-dirty
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
-  tag-go:
-    name: Tag Go submodule
-    runs-on: ubuntu-latest
-    needs: [version, typescript, rust]
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Push Go module tag
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          go_tag="umbra-go/v${{ needs.version.outputs.version }}"
-          git fetch --tags --force
-
-          if git rev-parse -q --verify "refs/tags/${go_tag}" >/dev/null; then
-            echo "Tag ${go_tag} already exists"
-            exit 0
-          fi
-
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag "${go_tag}" "${GITHUB_SHA}"
-          git push origin "refs/tags/${go_tag}"
-
   release:
-    name: GitHub Release
+    name: Tag Go and create GitHub Release
+    needs: [typescript, rust]
     runs-on: ubuntu-latest
-    needs: [version, tag-go]
     timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@v6
+      - name: Publish the Go module tag
+        run: git push origin "${GITHUB_SHA}:refs/tags/umbra-go/v$RELEASE_VERSION"
       - name: Create GitHub release
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-
-          tag="v${{ needs.version.outputs.version }}"
-          if gh release view "${tag}" >/dev/null 2>&1; then
-            echo "GitHub release ${tag} already exists"
-            exit 0
+          tag="v$RELEASE_VERSION"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --title "$tag" --generate-notes
           fi
-
-          gh release create "${tag}" \
-            --title "${tag}" \
-            --generate-notes

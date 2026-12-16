@@ -60,7 +60,7 @@ println!("Conflicts: {}", result.conflicts.len());
 ### TypeScript
 
 ```ts
-import { newUpsertMutation } from '@umbrae-labs/umbra-sdk'
+import { newUpsertMutation } from '@umbrae-lab/sdk'
 
 const mutation = newUpsertMutation(
   'mutation-1',

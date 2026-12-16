@@ -1,18 +1,18 @@
 {
-  "name": "@umbrae-labs/umbra-sdk",
+  "name": "@umbrae-lab/sdk",
   "version": "0.3.0",
   "description": "TypeScript SDK for Umbra desktop clients",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Umbrae-Labs/umbra-sdk.git",
+    "url": "git+https://github.com/umbrae-lab/umbra-sdk.git",
     "directory": "umbra-typescript"
   },
   "bugs": {
-    "url": "https://github.com/Umbrae-Labs/umbra-sdk/issues"
+    "url": "https://github.com/umbrae-lab/umbra-sdk/issues"
   },
-  "homepage": "https://github.com/Umbrae-Labs/umbra-sdk/tree/main/umbra-typescript#readme",
+  "homepage": "https://github.com/umbrae-lab/umbra-sdk/tree/main/umbra-typescript#readme",
   "sideEffects": false,
   "files": [
     "dist",

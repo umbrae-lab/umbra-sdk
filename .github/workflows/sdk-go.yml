@@ -15,6 +15,10 @@ on:
       - "umbra-go/**"
       - "testdata/market.json"
       - "umbra-cli/**"
+      - ".github/scripts/prepare-release*.mjs"
+      - ".github/scripts/publish-npm.mjs"
+      - ".github/workflows/cli-release.yml"
+      - ".github/workflows/sdk-release.yml"
 
 jobs:
   go-sdk:
@@ -41,3 +45,27 @@ jobs:
       - name: Test CLI
         working-directory: umbra-cli
         run: go test ./...
+
+  cli-packages:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: umbra-cli/go.mod
+          cache-dependency-path: umbra-cli/go.sum
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ^24.15.0
+          package-manager-cache: false
+      - run: node --test .github/scripts/prepare-release.test.mjs
+      - name: Verify local CLI packages
+        working-directory: umbra-cli
+        run: |
+          node scripts/build.mjs
+          (cd dist/release && sha256sum --check SHA256SUMS)
+          node scripts/verify.mjs
