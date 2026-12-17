@@ -98,6 +98,12 @@ const updates = await market.checkUpdates({ example: '1.0.0' }, host)
 | 下载并校验 | `DownloadVerified` | `download_verified` | `downloadVerified` |
 | 上报安装 | `RecordInstall` | `record_install` | `recordInstall` |
 
+## 平台兼容性
+
+[平台声明](cli.md#声明运行平台)属于单个版本。插件列表与合集成员的 `platforms` 表示最新版支持的平台。详情与索引中的 `versions` 各自携带该字段。省略时按通用版本处理。SDK 在选择版本、检查更新和下载时核对平台，缺少平台信息的宿主只匹配通用版本。
+
+Go 通过 `CurrentMarketPlatform` 读取宿主编译目标，Rust 使用 `MarketPlatform::current()`。TypeScript 在 Node.js 和 Electron 主进程中读取 `process.platform` 和 `process.arch`。其他环境应向 `MarketHost.platform` 提供宿主平台，例如 `{ apiVersion: 1, version: '2.1.0', platform: 'darwin-arm64' }`。在浏览器中导出合集时，第二个参数可指定同一平台，例如 `market.downloadCollection('starter', 'darwin-arm64')`。
+
 ## 版本选择与下载
 
 单个插件的版本选择会读取完整发布历史。以 Go 为例，宿主配置为 `host := umbra.MarketHost{APIVersion: 1, Version: "2.1.0"}`。指定宿主支持的 API 版本和当前宿主版本后，SDK 按语义化版本顺序选择最高兼容版本。Go 返回空指针、Rust 返回 `None`、TypeScript 返回 `null` 时，表示当前没有兼容版本。
@@ -114,7 +120,7 @@ SDK 排除标记为 `disable` 的版本。选中带 `warn` 的版本时，管理
 
 安装成功后，上报插件标识、实际安装版本和持久保存的安装标识。重复统计返回 `false`。统计失败时保留安装结果。
 
-合集 ZIP 包含各成员当前可用的最新发布版本，整包缺少独立摘要。应用内批量安装时，应逐个选择兼容版本并验证成员插件。
+合集 ZIP 仅收录最新版支持目标平台的成员，省略目标平台时仅收录通用版本。整包缺少独立摘要。应用内批量安装时，应逐个选择兼容版本并验证成员插件。
 
 ## 更新和吊销
 

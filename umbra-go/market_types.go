@@ -14,6 +14,7 @@ type MarketBanner struct {
 }
 
 type PublicPlugin struct {
+	Platforms       []MarketPlatform  `json:"platforms,omitempty"`
 	AuthorAvatarURL string            `json:"author_avatar_url,omitempty"`
 	ID              string            `json:"id"`
 	Market          string            `json:"market"`
@@ -31,7 +32,28 @@ type PublicPlugin struct {
 	UpdatedAt       string            `json:"updated_at"`
 }
 
+// MarketPlatform identifies the OS and CPU of a plugin host.
+type MarketPlatform string
+
+const (
+	DarwinAMD64  MarketPlatform = "darwin-amd64"
+	DarwinARM64  MarketPlatform = "darwin-arm64"
+	LinuxAMD64   MarketPlatform = "linux-amd64"
+	LinuxARM64   MarketPlatform = "linux-arm64"
+	WindowsAMD64 MarketPlatform = "windows-amd64"
+	WindowsARM64 MarketPlatform = "windows-arm64"
+)
+
+func (p MarketPlatform) Valid() bool {
+	switch p {
+	case DarwinAMD64, DarwinARM64, LinuxAMD64, LinuxARM64, WindowsAMD64, WindowsARM64:
+		return true
+	}
+	return false
+}
+
 type MarketVersion struct {
+	Platforms   []MarketPlatform  `json:"platforms,omitempty"`
 	Version     string            `json:"version"`
 	APIVersion  int               `json:"api_version"`
 	Engines     map[string]string `json:"engines"`
@@ -61,6 +83,7 @@ type CollectionPluginPreview struct {
 }
 
 type CollectionPluginItem struct {
+	Platforms     []MarketPlatform  `json:"platforms,omitempty"`
 	PluginID      uint64            `json:"plugin_id"`
 	PluginKey     string            `json:"plugin_key"`
 	Name          map[string]string `json:"name"`

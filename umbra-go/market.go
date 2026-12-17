@@ -41,12 +41,13 @@ type AuthorPlugin struct {
 }
 
 type PluginVersion struct {
-	PluginID   uint64 `json:"plugin_id"`
-	Version    string `json:"version"`
-	Status     string `json:"status"`
-	SHA256     string `json:"sha256"`
-	Changelog  string `json:"changelog,omitempty"`
-	ReviewNote string `json:"review_note,omitempty"`
+	Platforms  []MarketPlatform `json:"platforms,omitempty"`
+	PluginID   uint64           `json:"plugin_id"`
+	Version    string           `json:"version"`
+	Status     string           `json:"status"`
+	SHA256     string           `json:"sha256"`
+	Changelog  string           `json:"changelog,omitempty"`
+	ReviewNote string           `json:"review_note,omitempty"`
 }
 
 type ClaimPluginInput struct {

@@ -1,6 +1,21 @@
-import type { MarketRevocation, MarketRevocations, MarketVersion } from './market-types'
+import type { MarketPlatform, MarketRevocation, MarketRevocations, MarketVersion } from './market-types'
+
+export function currentMarketPlatform(): MarketPlatform | undefined {
+  if (typeof process === 'undefined') return
+  const os = process.platform === 'win32' ? 'windows' : process.platform
+  const arch = process.arch === 'x64' ? 'amd64' : process.arch
+  if ((os === 'windows' || os === 'linux' || os === 'darwin') && (arch === 'amd64' || arch === 'arm64')) {
+    return `${os}-${arch}`
+  }
+}
+
+export function supportsPlatform(version: MarketVersion, platform?: MarketPlatform) {
+  return version.platforms === undefined
+    || (platform !== undefined && Array.isArray(version.platforms) && version.platforms.includes(platform))
+}
 
 export interface MarketHost {
+  platform?: MarketPlatform
   apiVersion: number
   version: string
   engine?: string
@@ -8,6 +23,7 @@ export interface MarketHost {
 }
 
 export interface ResolvedVersion {
+  platform?: MarketPlatform
   market: string
   id: string
   version: MarketVersion
@@ -95,15 +111,18 @@ export function matchRevocation(doc: MarketRevocations, id: string, version: str
 }
 
 export function selectVersion(doc: MarketRevocations, id: string, versions: MarketVersion[], host: MarketHost): ResolvedVersion | null {
+  const platform = host.platform ?? currentMarketPlatform()
   const compatible = host.matchEngine ?? matchEngine
   let best: ResolvedVersion | null = null
   for (const v of versions) {
     if (v.api_version !== host.apiVersion || !(v.api_version > 0) || !parseVersion(v.version)) continue
+    if (!supportsPlatform(v, platform)) continue
     if (!compatible(host.version, v.engines?.[host.engine ?? doc.tenant] ?? '')) continue
     const rule = matchRevocation(doc, id, v.version)
     if (rule?.action === 'disable') continue
     if (!best || compareMarketVersions(v.version, best.version.version)! > 0) {
       best = { market: doc.tenant, id, version: v, warning: rule }
+      if (platform) best.platform = platform
     }
   }
   return best

@@ -283,7 +283,11 @@ func (c *PublicMarketClient) DownloadCollection(ctx context.Context, id string) 
 	if !pluginKey.MatchString(id) {
 		return nil, invalidInput("invalid collection key")
 	}
-	doc, err := c.fetch(ctx, joinURL(c.api.baseURL, "collections/"+id+"/download"), 257<<20, marketDocument{})
+	target := joinURL(c.api.baseURL, "collections/"+id+"/download")
+	if CurrentMarketPlatform.Valid() {
+		target += "?platform=" + string(CurrentMarketPlatform)
+	}
+	doc, err := c.fetch(ctx, target, 257<<20, marketDocument{})
 	if err != nil {
 		return nil, err
 	}
@@ -296,6 +300,9 @@ func (c *PublicMarketClient) DownloadCollection(ctx context.Context, id string) 
 // DownloadVerified rechecks revocations and releases bytes only after verification.
 func (c *PublicMarketClient) DownloadVerified(ctx context.Context, selected ResolvedVersion) ([]byte, error) {
 	v := selected.Version
+	if !v.SupportsPlatform(CurrentMarketPlatform) {
+		return nil, invalidInput("incompatible plugin platform")
+	}
 	if selected.Market != c.market || !pluginKey.MatchString(selected.ID) || parseVersion(v.Version) == nil || v.Size == 0 || v.Size > 32<<20 || len(v.SHA256) != 64 {
 		return nil, invalidInput("invalid selected version")
 	}

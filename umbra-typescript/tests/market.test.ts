@@ -41,6 +41,8 @@ function setup() {
         expect(JSON.parse(String(options?.body))).toEqual({ installation_id: 'installation', version: '1.0.0' })
         return send({ counted: false })
       case api + '/collections/starter/download':
+        expect(url.searchParams.get('platform')).toBe('windows-amd64')
+        return new Response(data.payload)
       case 'https://cdn.test/example.zip': return new Response(data.payload)
       case 'https://cdn.test/market/lunabox/v1/index.json': return Response.json(data.index)
       case 'https://cdn.test/market/lunabox/v1/revocations.json':
@@ -64,8 +66,20 @@ describe('public marketplace', () => {
     expect((await market.getPlugin('example')).versions.at(-1)?.changelog).toBe('notes')
     expect((await market.listCollections()).items[0]?.plugin_count).toBe(1)
     expect((await market.getCollection('starter')).plugins[0]?.available).toBe(true)
-    expect(await market.downloadCollection('starter')).toHaveLength(8)
+    expect(await market.downloadCollection('starter', 'windows-amd64')).toHaveLength(8)
     expect(await market.recordInstall('example', '1.0.0', 'installation')).toBe(false)
+  })
+
+  it('filters releases, updates and verified downloads by platform', async () => {
+    const { market, data } = setup()
+    for (const v of data.index.plugins[0]!.versions) v.platforms = ['darwin-arm64']
+    const win = { ...host, platform: 'windows-amd64' as const }
+    expect((await market.resolveVersion('example', win))?.version.version).toBe('0.9.0')
+    expect((await market.checkUpdates({ example: '1.0.0' }, win)).example?.update).toBeNull()
+    const mac = (await market.resolveVersion('example', { ...host, platform: 'darwin-arm64' }))!
+    expect(mac.version.version).toBe('1.10.0-rc.10')
+    await expect(market.downloadVerified({ ...mac, platform: 'linux-arm64' })).rejects.toThrow('platform')
+    expect(await market.downloadVerified(mac)).toHaveLength(8)
   })
 
   it('selects compatible updates, checks revocations and verifies bytes', async () => {

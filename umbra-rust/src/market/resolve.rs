@@ -2,6 +2,14 @@ use super::types::*;
 use regex::Regex;
 use std::{cmp::Ordering, sync::LazyLock};
 
+impl MarketVersion {
+    pub fn supports_current_platform(&self) -> bool {
+        self.platforms.as_ref().is_none_or(|platforms| {
+            MarketPlatform::current().is_some_and(|p| platforms.contains(&p))
+        })
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct MarketHost {
     pub api_version: u32,
@@ -157,6 +165,7 @@ impl MarketRevocations {
                 let range = v.engines.get(engine).map_or("", String::as_str);
                 if v.api_version == 0
                     || v.api_version != host.api_version
+                    || !v.supports_current_platform()
                     || !compatible(&host.version, range)
                 {
                     return None;

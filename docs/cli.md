@@ -63,6 +63,24 @@ CLI 按市场与插件标识查询作者记录，将服务端分配的编号保�
 
 将该文件随项目提交。一个仓库包含多个插件时，每个插件目录各自绑定。发布命令仅读取当前目录的配置，切换目标须使用 `plugin link --relink` 并重新指定市场和插件标识。
 
+## 声明运行平台
+
+插件分类用于描述功能。每次发布时，CLI 从 ZIP 根目录的 `plugin.json` 读取可选字段 `platforms`。例如，Hitode 仅支持 Apple Silicon Mac。
+
+```json
+{
+  "id": "hitode",
+  "version": "0.1.1",
+  "apiVersion": 1,
+  "name": { "en-US": "Hitode Runtime" },
+  "platforms": ["darwin-arm64"]
+}
+```
+
+通用插件省略该字段。声明时至少填写一个值，每个值只能出现一次。系统限 `darwin`、`linux`、`windows`，架构限 `amd64`、`arm64`。两者以连字符连接，例如 `["windows-amd64", "linux-arm64"]`。
+
+`validate` 和 `publish --dry-run` 会检查枚举值并显示声明的平台。CLI 允许跨平台构建。旧版如果缺少声明，客户端仍会将其视为通用版本。发布新版后，请隐藏实际仅支持特定平台且缺少声明的旧版。
+
 ## 检查与发布
 
 ```sh

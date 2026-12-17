@@ -338,6 +338,7 @@ impl MarketClient {
         let response = self
             .http
             .get(format!("{}/collections/{}/download", self.api, key(id)?))
+            .query(&[("platform", MarketPlatform::current())])
             .send()
             .await?;
         let bytes = read_bytes(response, 257 << 20).await?;
@@ -349,6 +350,9 @@ impl MarketClient {
 
     pub async fn download_verified(&self, selected: &ResolvedVersion) -> Result<Vec<u8>> {
         let v = &selected.version;
+        if !v.supports_current_platform() {
+            return Err(InvalidInput("incompatible plugin platform".into()));
+        }
         if selected.market != self.market
             || !KEY.is_match(&selected.id)
             || Version::parse(&v.version).is_none()

@@ -60,11 +60,15 @@ func invoke(t *testing.T, ok bool, args ...string) string {
 }
 
 func makeZip(t *testing.T, id, version string) []byte {
+	return zipManifest(t, fmt.Sprintf(`{"id":%q,"version":%q,"name":{"en":"Example"},"apiVersion":1}`, id, version))
+}
+
+func zipManifest(t *testing.T, raw string) []byte {
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	file, err := z.Create("plugin.json")
 	check(t, err)
-	_, err = fmt.Fprintf(file, `{"id":%q,"version":%q,"name":{"en":"Example"},"apiVersion":1}`, id, version)
+	_, err = io.WriteString(file, raw)
 	check(t, err)
 	_, err = z.Create("main.js")
 	check(t, err)
@@ -74,6 +78,23 @@ func makeZip(t *testing.T, id, version string) []byte {
 }
 
 const bound = `{"market":"lunabox","pluginKey":"example","pluginId":42}`
+
+func TestPluginPlatforms(t *testing.T) {
+	project(t, nil)
+	check(t, os.WriteFile(projectFile, []byte(bound), 0600))
+	const template = `{"id":"example","version":"1.0.0","name":{"en":"Demo"},"apiVersion":1,"platforms":%s}`
+	for _, value := range []string{"null", "[]", `"darwin"`, `["darwin-x64"]`, `["darwin-arm64","darwin-arm64"]`} {
+		zipManifest(t, fmt.Sprintf(template, value))
+		if !strings.Contains(invoke(t, false, "plugin", "validate", "plugin.zip"), "platforms") {
+			t.Fatalf("expected platform error for %s", value)
+		}
+	}
+	const targets = `["darwin-arm64","linux-amd64"]`
+	zipManifest(t, fmt.Sprintf(template, targets))
+	if !strings.Contains(invoke(t, true, "plugin", "validate", "plugin.zip"), targets) {
+		t.Fatal("missing platforms in preview")
+	}
+}
 
 func TestBindingAndPublish(t *testing.T) {
 	var uploads atomic.Int32

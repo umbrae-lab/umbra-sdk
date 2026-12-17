@@ -4,9 +4,17 @@ import (
 	"cmp"
 	"context"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 )
+
+// CurrentMarketPlatform is the compilation target of the running host.
+const CurrentMarketPlatform = MarketPlatform(runtime.GOOS + "-" + runtime.GOARCH)
+
+func (v MarketVersion) SupportsPlatform(platform MarketPlatform) bool {
+	return v.Platforms == nil || (platform.Valid() && slices.Contains(v.Platforms, platform))
+}
 
 // MarketHost identifies the host runtime. Engine defaults to the market key.
 // MatchEngine can override the default comparator for host-specific syntax.
@@ -169,7 +177,7 @@ func (r *MarketRevocations) SelectVersion(id string, versions []MarketVersion, h
 	var previous *marketSemver
 	for _, v := range versions {
 		parsed := parseVersion(v.Version)
-		if parsed == nil || v.APIVersion != host.APIVersion || v.APIVersion <= 0 || !host.MatchEngine(host.Version, v.Engines[host.Engine]) {
+		if parsed == nil || !v.SupportsPlatform(CurrentMarketPlatform) || v.APIVersion != host.APIVersion || v.APIVersion <= 0 || !host.MatchEngine(host.Version, v.Engines[host.Engine]) {
 			continue
 		}
 		rule := r.Match(id, v.Version)

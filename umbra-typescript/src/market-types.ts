@@ -12,6 +12,7 @@ export interface MarketBanner {
 }
 
 export interface PublicPlugin {
+  platforms?: MarketPlatform[]
   author_avatar_url?: string
   id: string
   market: string
@@ -29,7 +30,10 @@ export interface PublicPlugin {
   updated_at: string
 }
 
+export type MarketPlatform = `${'darwin' | 'linux' | 'windows'}-${'amd64' | 'arm64'}`
+
 export interface MarketVersion {
+  platforms?: MarketPlatform[]
   version: string
   api_version: number
   engines: Record<string, string> | null
@@ -58,6 +62,7 @@ export interface CollectionPluginPreview {
 }
 
 export interface CollectionPluginItem {
+  platforms?: MarketPlatform[]
   plugin_id: number
   plugin_key: string
   name: Record<string, string>

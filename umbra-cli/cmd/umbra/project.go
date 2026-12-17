@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -126,23 +127,28 @@ func readLimited(r io.Reader, limit int64) ([]byte, error) {
 	return data, err
 }
 
-func inspect(data []byte, pluginKey string) (string, error) {
+type packageInfo struct {
+	Version   string                 `json:"version"`
+	Platforms []umbra.MarketPlatform `json:"platforms,omitempty"`
+}
+
+func inspect(data []byte, pluginKey string) (*packageInfo, error) {
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if len(z.File) > 2000 {
-		return "", errors.New("too many ZIP entries")
+		return nil, errors.New("too many ZIP entries")
 	}
 	files := map[string]*zip.File{}
 	var size uint64
 	for _, f := range z.File {
 		name := strings.ReplaceAll(f.Name, "\\", "/")
 		if name == "" || strings.HasPrefix(name, "/") || (len(name) > 1 && name[1] == ':') || strings.Contains("/"+name+"/", "/../") || f.Mode()&os.ModeSymlink != 0 {
-			return "", errors.New("unsafe ZIP entry")
+			return nil, errors.New("unsafe ZIP entry")
 		}
 		if f.UncompressedSize64 > (128<<20)-size {
-			return "", errors.New("unpacked ZIP exceeds 128 MiB")
+			return nil, errors.New("unpacked ZIP exceeds 128 MiB")
 		}
 		size += f.UncompressedSize64
 		if f.FileInfo().IsDir() {
@@ -150,42 +156,43 @@ func inspect(data []byte, pluginKey string) (string, error) {
 		}
 		name = path.Clean(name)
 		if files[name] != nil {
-			return "", fmt.Errorf("duplicate ZIP entry %q", name)
+			return nil, fmt.Errorf("duplicate ZIP entry %q", name)
 		}
 		files[name] = f
 	}
 	f := files["plugin.json"]
 	if f == nil {
-		return "", errors.New("missing plugin.json at ZIP root")
+		return nil, errors.New("missing plugin.json at ZIP root")
 	}
 	r, err := f.Open()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer r.Close()
 	raw, err := readLimited(r, 1<<20)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var manifest struct {
-		ID      string            `json:"id"`
-		Version string            `json:"version"`
-		API     int               `json:"apiVersion"`
-		Name    map[string]string `json:"name"`
-		Main    string            `json:"main"`
-		Icon    string            `json:"icon"`
+		ID        string            `json:"id"`
+		Version   string            `json:"version"`
+		Platforms json.RawMessage   `json:"platforms"`
+		API       int               `json:"apiVersion"`
+		Name      map[string]string `json:"name"`
+		Main      string            `json:"main"`
+		Icon      string            `json:"icon"`
 	}
 	if err = json.Unmarshal(raw, &manifest); err != nil {
-		return "", err
+		return nil, err
 	}
 	if manifest.ID != pluginKey {
-		return "", fmt.Errorf("%w: plugin.json id differs from umbra.json pluginKey", errBindingMismatch)
+		return nil, fmt.Errorf("%w: plugin.json id differs from umbra.json pluginKey", errBindingMismatch)
 	}
 	if !semver.IsValid(canonical(manifest.Version)) || len(manifest.Version) > 64 {
-		return "", errors.New("invalid plugin version")
+		return nil, errors.New("invalid plugin version")
 	}
 	if manifest.API != 1 || len(manifest.Name) == 0 {
-		return "", errors.New("expected apiVersion 1 and a localized name")
+		return nil, errors.New("expected apiVersion 1 and a localized name")
 	}
 	manifest.Main = strings.ReplaceAll(strings.TrimSpace(manifest.Main), "\\", "/")
 	manifest.Icon = strings.ReplaceAll(strings.TrimSpace(manifest.Icon), "\\", "/")
@@ -193,23 +200,34 @@ func inspect(data []byte, pluginKey string) (string, error) {
 		manifest.Main = "main.js"
 	}
 	if files[path.Clean(manifest.Main)] == nil || strings.Contains(manifest.Main, "..") {
-		return "", errors.New("invalid or missing plugin entry point")
+		return nil, errors.New("invalid or missing plugin entry point")
 	}
 	if manifest.Icon != "" {
 		icon := files[path.Clean(manifest.Icon)]
 		ext := strings.ToLower(path.Ext(manifest.Icon))
 		if icon == nil || strings.Contains(manifest.Icon, "..") || icon.UncompressedSize64 > 512<<10 || (ext != ".png" && ext != ".webp" && ext != ".svg") {
-			return "", errors.New("invalid or missing plugin icon")
+			return nil, errors.New("invalid or missing plugin icon")
 		}
 	}
-	return manifest.Version, nil
+	info := &packageInfo{Version: manifest.Version}
+	if manifest.Platforms != nil {
+		if err := json.Unmarshal(manifest.Platforms, &info.Platforms); err != nil || len(info.Platforms) == 0 {
+			return nil, errors.New("plugin.json platforms must be a non-empty array")
+		}
+		for i, platform := range info.Platforms {
+			if !platform.Valid() || slices.Contains(info.Platforms[:i], platform) {
+				return nil, fmt.Errorf("plugin.json platforms contains unknown or duplicate target %q", platform)
+			}
+		}
+	}
+	return info, nil
 }
 
 type preview struct {
 	binding
-	Version string `json:"version"`
-	SHA256  string `json:"sha256"`
-	Checks  string `json:"checks"`
+	packageInfo
+	SHA256 string `json:"sha256"`
+	Checks string `json:"checks"`
 }
 
 type receipt struct {
@@ -232,14 +250,15 @@ func publish(ctx context.Context, m *umbra.MarketClient, file, changelog string,
 	if err != nil {
 		return nil, err
 	}
-	version, err := inspect(data, b.PluginKey)
+	info, err := inspect(data, b.PluginKey)
 	if err != nil {
 		return nil, err
 	}
 	if !utf8.ValidString(changelog) || utf8.RuneCountInString(changelog) > 10000 {
 		return nil, errors.New("changelog must contain at most 10000 UTF-8 characters")
 	}
-	plan := preview{b, version, fmt.Sprintf("%x", sha256.Sum256(data)), "local"}
+	version := info.Version
+	plan := preview{b, *info, fmt.Sprintf("%x", sha256.Sum256(data)), "local"}
 	if localOnly {
 		return plan, nil
 	}

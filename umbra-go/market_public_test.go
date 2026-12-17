@@ -12,6 +12,27 @@ import (
 	"testing"
 )
 
+func TestMarketPlatforms(t *testing.T) {
+	other := DarwinARM64
+	if other == CurrentMarketPlatform {
+		other = WindowsAMD64
+	}
+	v := MarketVersion{Version: "2.0.0", APIVersion: 1, Platforms: []MarketPlatform{other}}
+	host := MarketHost{APIVersion: 1}
+	rev := MarketRevocations{Tenant: "lunabox"}
+	if !v.SupportsPlatform(other) || rev.SelectVersion("example", []MarketVersion{v}, host) != nil {
+		t.Fatal("expected version restricted to the other host")
+	}
+	fallback := MarketVersion{Version: "1.0.0", APIVersion: 1}
+	if best := rev.SelectVersion("example", []MarketVersion{v, fallback}, host); best == nil || best.Version.Version != "1.0.0" {
+		t.Fatal("expected compatible older version")
+	}
+	client := mockMarket(t, nil)
+	if _, err := client.DownloadVerified(t.Context(), ResolvedVersion{Version: v}); err == nil || !strings.Contains(err.Error(), "platform") {
+		t.Fatalf("expected platform error, got %v", err)
+	}
+}
+
 type fixture struct {
 	Index       MarketIndex
 	Revocations MarketRevocations
@@ -66,7 +87,12 @@ func mockMarket(t *testing.T, change func(*fixture)) *PublicMarketClient {
 			send(CollectionPage{Items: []PublicCollection{data.Collection}, Total: 1})
 		case "/api/v1/market/lunabox/collections/starter":
 			send(PublicCollectionDetail{data.Collection, []CollectionPluginItem{data.Member}})
-		case "/api/v1/market/lunabox/collections/starter/download", "/example.zip":
+		case "/api/v1/market/lunabox/collections/starter/download":
+			if CurrentMarketPlatform.Valid() && r.URL.Query().Get("platform") != string(CurrentMarketPlatform) {
+				t.Error("missing target platform")
+			}
+			fmt.Fprint(w, data.Payload)
+		case "/example.zip":
 			fmt.Fprint(w, data.Payload)
 		case "/api/v1/market/lunabox/plugins/example/installs":
 			var m map[string]string

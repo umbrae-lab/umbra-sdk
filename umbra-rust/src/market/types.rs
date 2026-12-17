@@ -19,6 +19,8 @@ pub struct MarketBanner {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PublicPlugin {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub platforms: Option<Vec<MarketPlatform>>,
     pub author_avatar_url: Option<String>,
     pub id: String,
     pub market: String,
@@ -38,8 +40,38 @@ pub struct PublicPlugin {
     pub updated_at: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MarketPlatform {
+    DarwinAmd64,
+    DarwinArm64,
+    LinuxAmd64,
+    LinuxArm64,
+    WindowsAmd64,
+    WindowsArm64,
+    #[serde(other)]
+    Unknown,
+}
+
+impl MarketPlatform {
+    pub fn current() -> Option<Self> {
+        use std::env::consts::{ARCH, OS};
+        match (OS, ARCH) {
+            ("macos", "aarch64") => Some(Self::DarwinArm64),
+            ("macos", "x86_64") => Some(Self::DarwinAmd64),
+            ("linux", "aarch64") => Some(Self::LinuxArm64),
+            ("linux", "x86_64") => Some(Self::LinuxAmd64),
+            ("windows", "aarch64") => Some(Self::WindowsArm64),
+            ("windows", "x86_64") => Some(Self::WindowsAmd64),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MarketVersion {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub platforms: Option<Vec<MarketPlatform>>,
     pub version: String,
     pub api_version: u32,
     #[serde(default, deserialize_with = "nullable_map")]
@@ -76,6 +108,8 @@ pub struct CollectionPluginPreview {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CollectionPluginItem {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub platforms: Option<Vec<MarketPlatform>>,
     pub plugin_id: u64,
     pub plugin_key: String,
     #[serde(default, deserialize_with = "nullable_map")]

@@ -21,4 +21,6 @@ umbra plugin link --market lunabox --plugin example
 umbra plugin publish dist/example-1.0.0.zip --dry-run --json
 ```
 
+Declare supported OS and CPU pairs in `plugin.json` with `"platforms": ["darwin-arm64"]` for Apple Silicon Macs, for example. Omit the field for universal releases. Both `validate` and `publish` check these values independently of the build machine.
+
 See the [CLI guide](https://github.com/umbrae-lab/umbra-sdk/blob/main/docs/cli.md) for project configuration, release checks, publishing and CI credentials.

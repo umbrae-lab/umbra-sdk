@@ -1,6 +1,6 @@
 import { decodeEnvelope } from './api'
 import { UmbraError } from './errors'
-import { compareMarketVersions, matchRevocation, selectVersion } from './market-resolve'
+import { compareMarketVersions, currentMarketPlatform, matchRevocation, selectVersion, supportsPlatform } from './market-resolve'
 import type { MarketHost, MarketUpdate, ResolvedVersion } from './market-resolve'
 import type {
   CollectionPage, MarketBanner, MarketCategory, MarketIndex, MarketRevocations,
@@ -205,8 +205,9 @@ export class MarketClient {
   }
 
   /** Export ZIP only. For installation resolve and verify individual members. */
-  async downloadCollection(id: string) {
-    const response = await this.#request(this.#api + '/collections/' + key(id) + '/download')
+  async downloadCollection(id: string, platform = currentMarketPlatform()) {
+    const query = platform ? '?platform=' + encodeURIComponent(platform) : ''
+    const response = await this.#request(this.#api + '/collections/' + key(id) + '/download' + query)
     const bytes = await readBytes(response, 257 << 20)
     if (bytes[0] !== 80 || bytes[1] !== 75 || bytes[2] !== 3 || bytes[3] !== 4) throw invalid('invalid collection ZIP')
     return bytes
@@ -214,6 +215,7 @@ export class MarketClient {
 
   async downloadVerified(selected: ResolvedVersion) {
     const { id, market, warning } = selected
+    if (!supportsPlatform(selected.version, selected.platform)) throw invalid('incompatible plugin platform')
     const { version, url, sha256, size } = selected.version
     if (market !== this.#market || !validKey(id) || compareMarketVersions(version, version) !== 0
       || !Number.isInteger(size) || size <= 0 || size > (32 << 20) || !/^[a-fA-F0-9]{64}$/.test(sha256)

@@ -4,7 +4,7 @@ use httpmock::{
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use umbra_sdk::{MarketClient, MarketConfig, MarketHost, MarketQuery};
+use umbra_sdk::{MarketClient, MarketConfig, MarketHost, MarketPlatform, MarketQuery};
 
 fn fixture(s: &MockServer) -> Value {
     serde_json::from_str(
@@ -82,7 +82,12 @@ async fn catalog(s: &MockServer, f: &Value) {
         "/api/v1/market/lunabox/collections/starter/download",
     ] {
         s.mock_async(|when, then| {
-            when.method(GET).path(path).header_missing("authorization");
+            let request = when.method(GET).path(path).header_missing("authorization");
+            if path.ends_with("/download") {
+                if let Some(target) = MarketPlatform::current() {
+                    request.query_param("platform", json!(target).as_str().unwrap());
+                }
+            }
             then.status(200).body(f["payload"].as_str().unwrap());
         })
         .await;
@@ -157,6 +162,37 @@ async fn anonymous_market() {
         .await
         .unwrap());
     assert!(c.get_plugin("../author").await.is_err());
+}
+
+#[tokio::test]
+async fn platform_selection_and_download() {
+    let s = MockServer::start_async().await;
+    let mut f = fixture(&s);
+    let other = if MarketPlatform::current() == Some(MarketPlatform::DarwinArm64) {
+        "windows-amd64"
+    } else {
+        "darwin-arm64"
+    };
+    for version in f["index"]["plugins"][0]["versions"].as_array_mut().unwrap() {
+        version["platforms"] = json!([other]);
+    }
+    catalog(&s, &f).await;
+    let client = client(&s);
+    let rev = client.fetch_revocations().await.unwrap();
+    let mut index = client.fetch_index().await.unwrap();
+    let versions = &mut index.plugins[0].versions;
+    assert!(rev.select_version("example", versions, &host()).is_none());
+    for v in versions.iter_mut() {
+        v.platforms = MarketPlatform::current().map(|p| vec![p]);
+    }
+    let mut selected = rev.select_version("example", versions, &host()).unwrap();
+    selected.version.platforms = Some(serde_json::from_value(json!([other])).unwrap());
+    assert!(client
+        .download_verified(&selected)
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains("platform"));
 }
 
 #[tokio::test]
