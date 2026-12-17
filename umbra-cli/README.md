@@ -13,10 +13,11 @@ The npm launcher requires Node.js 18 or newer and optional dependencies. Standal
 
 ## Agent skill
 
-From the plugin directory, point the skills installer at a local checkout of the Umbra SDK repository. For LunaBox projects, pair this skill with `lunabox-plugin` for development and packaging.
+Give your coding agent the [setup prompt](https://github.com/umbrae-lab/umbra-sdk/blob/main/docs/cli.md#让编程助手配置环境) to configure development and publishing tools. The agent can install the publishing skill once per user with [Vercel Skills](https://github.com/vercel-labs/skills). The following example targets Codex and requires Node.js 22.20.0 or later for the installer.
 
 ```sh
-npx skills add /path/to/umbra-sdk --skill umbra-cli
+npx --yes skills@latest add umbrae-lab/umbra-sdk --skill umbra-cli -g -a codex -y
+npx --yes skills@latest list -g -a codex
 ```
 
 ## Check a plugin

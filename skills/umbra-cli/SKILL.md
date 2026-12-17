@@ -1,24 +1,25 @@
 ---
 name: umbra-cli
-description: 使用 Umbra CLI 为 LunaBox 等宿主的插件申请市场标识、绑定 umbra.json、校验 ZIP、上传版本并查询审核状态。适用于向 Umbra 插件市场发布新插件或更新版本，以及排查发布失败。仅开发插件或发布 SDK 软件包时无需使用。
+description: 配置和检查 Umbra CLI 发布环境，申请插件市场标识、绑定 umbra.json、校验 ZIP、上传版本并查询审核状态。用于准备 Umbra 插件市场发布环境、发布插件或排查发布失败。插件开发与构建遵循目标管理器的官方说明。
 ---
 
 # 使用 Umbra CLI 发布插件
 
 先区分用户要求的操作范围。仅准备发布时，完成可用的检查并报告结果。申请新标识、切换绑定、上传版本和撤回版本各自以用户授权为准。上传可能立即公开版本。
 
-在目标插件目录运行命令。优先使用项目指定的 CLI 版本，示例使用 `umbra`，项目安装可用 `npm exec -- umbra`。自动化调用附加 `--json --non-interactive`，检查退出码和 `success`，成功读取 `data`，失败读取 `error`。
+## 检查发布环境
+
+优先使用项目指定的 `@umbrae-lab/cli` 版本，其次使用本机的 `umbra`。用 `umbra --version --json` 检查版本，用 `umbra --help` 核实包含 `plugin publish`。项目安装时将命令前缀换成 `npm exec -- umbra`。缺少 CLI 时可用 `npx --yes @umbrae-lab/cli --version --json` 验证临时调用，后续沿用该前缀。
+
+用户仅要求配置环境时，报告 CLI 版本、调用方式与管理器工具的检查结果，到此结束。登录、申请插件、生成 `umbra.json` 和上传均留到用户要求相应操作时执行。
+
+在目标插件目录执行发布命令。自动化调用附加 `--json --non-interactive`，检查退出码和 `success`，成功读取 `data`，失败读取 `error`。
 
 ## 准备插件包
 
-宿主工具负责构建和测试。用户提供成品 ZIP 时保留原包，跳至绑定检查。新建 LunaBox 插件时可用 `npx -p lunabox lunabox-plugin init example --template=basic --id=example`，根据需求选择模板和标识。进入插件目录，按项目脚本和 `lunabox-plugin` 开发技能完成开发。使用标准模板时，在依赖就绪后执行以下命令。
+用户提供成品 ZIP 时保留原包。从源码构建时，依据目标管理器的官方开发技能、文档和项目脚本测试及打包。记录生成的 ZIP 文件名和工具提供的 SHA-256，以便与 Umbra 预检结果核对。
 
-```sh
-npm run typecheck
-npm exec -- lunabox-plugin pack --build --minify --json
-```
-
-从打包结果取得 `outPath` 和 `sha256`。检查文件清单，确认包含根目录的 `plugin.json` 和入口文件，排除凭据等私有文件。LunaBox 模板允许 `"icon": "puzzle-outline"` 等 MDI 名称，Umbra 要求清单中的 `icon` 指向包内的 SVG、PNG 或 WebP 文件，大小上限为 512 KiB。可选用 `assets/icon.svg` 等实际资源，或在无需图标时省略字段。变更后重新打包。
+检查文件清单，确认包含根目录的 `plugin.json` 和入口文件，排除凭据等私有文件。Umbra 要求清单中的 `icon` 指向包内的 SVG、PNG 或 WebP 文件，大小上限为 512 KiB。遇到 `puzzle-outline` 等宿主内置图标名时，改用 `assets/icon.svg` 等实际资源，或在无需图标时省略字段。变更后重新打包。
 
 ## 确认市场与作者
 
@@ -46,7 +47,7 @@ umbra plugin link --market lunabox --plugin example --json --non-interactive
 
 ## 发布预检
 
-将变量 `ZIP` 设为打包结果的 `outPath` 或用户指定的本地 ZIP 文件名。
+将变量 `ZIP` 设为本次打包生成的文件名或用户指定的本地 ZIP 文件名。
 
 ```sh
 umbra plugin validate "$ZIP" --json --non-interactive

@@ -2,6 +2,26 @@
 
 Umbra CLI 使用一个平台账号管理多个市场中的插件。插件项目通过当前目录的 `umbra.json` 指定发布目标。宿主工具负责构建与测试插件，CLI 接收打包完成的 ZIP。如果要在管理器中展示商店，请参阅[插件市场接入](market.md)。
 
+## 让编程助手配置环境
+
+把这段话交给编程助手即可。使用其他管理器时，将 LunaBox 换成相应名称。
+
+> 请帮我配置 LunaBox 插件开发和 Umbra 市场发布环境。先检查现有工具，再用 Vercel Skills 为当前编程助手按用户安装缺少的技能。从 GitHub 的 `umbrae-lab/umbra-sdk` 安装 `umbra-cli` 技能，按 LunaBox 官方文档配置开发技能和工具。优先复用现有 Umbra CLI，缺少时通过 `npx --yes @umbrae-lab/cli` 调用。请验证两边的工具并报告结果。保持项目文件原样，登录和发布等我另行授权。
+
+### 助手如何安装技能
+
+[Vercel Skills](https://github.com/vercel-labs/skills/blob/main/docs/commands.md) 从 SDK 仓库的 [skills 目录](../skills/umbra-cli/SKILL.md) 读取技能。使用 Node.js 22.20.0 或更高版本运行安装器。以 Codex 为例，`-g` 让同一用户的所有项目共享技能，`-a` 指定当前助手。安装前先查看列表，复用来源一致的技能。
+
+```sh
+npx --yes skills@latest list -g -a codex
+npx --yes skills@latest add umbrae-lab/umbra-sdk --skill umbra-cli -g -a codex -y
+npx --yes skills@latest list -g -a codex
+```
+
+使用其他助手时，将 `codex` 替换为[对应标识](https://github.com/vercel-labs/skills/blob/main/docs/agents.md)。在本地测试尚未合并到默认分支的技能时，将 `umbrae-lab/umbra-sdk` 换成 SDK 仓库的本地目录。团队希望随项目管理技能版本时，可省略 `-g`。
+
+技能提供操作说明，Umbra CLI 负责执行命令。通过 `npx --yes @umbrae-lab/cli --version --json` 验证临时调用。管理器的开发工具由各自的维护者提供，例如 LunaBox 的 [lunabox-plugin 技能和模板](https://github.com/Saramanda9988/LunaBox-plugins)。实际编译和测试应在目标插件项目中进行。
+
 ## 安装
 
 npm 启动器要求 Node.js 18 或更高版本。全局安装后使用 `umbra`，临时调用可执行 `npx --yes @umbrae-lab/cli --help`。
@@ -103,13 +123,7 @@ umbra plugin versions --json
 
 ## Agent 与持续集成
 
-在插件项目中安装 [umbra-cli 技能](../skills/umbra-cli/SKILL.md)，让编程助手按项目绑定检查插件包并核实发布结果。使用本地 SDK 仓库时，将示例目录替换为该仓库的根目录。
-
-```sh
-npx skills add /path/to/umbra-sdk --skill umbra-cli
-```
-
-LunaBox 项目可配合 `lunabox-plugin` 开发技能使用。执行 `lunabox-plugin pack --build --minify --json` 后，将 `outPath` 指向的 ZIP 交给 Umbra，并核对两次输出的 `sha256`。模板中的 MDI 图标名仅适用于宿主。向市场提交时，`plugin.json` 的 `icon` 应指向包内的 SVG、PNG 或 WebP 文件，大小上限为 512 KiB。无需图标时可省略该字段。
+将管理器打包工具生成的 ZIP 交给 Umbra，并核对双方输出的 SHA-256。向市场提交时，`plugin.json` 的 `icon` 应指向包内的 SVG、PNG 或 WebP 文件，大小上限为 512 KiB。管理器内置的图标名称仅适用于宿主，无需图标时可省略该字段。
 
 自动化命令使用 `--json --non-interactive`。标准输出为一个 JSON 对象，`success` 表示执行结果，成功时返回 `data`，失败时返回 `error`。退出码分别为 0 和 1。浏览器登录需要交互环境。
 
