@@ -9,4 +9,6 @@ Umbra SDK connects game managers to Umbra for sign-in, cloud backups, data sync 
 | [TypeScript SDK](umbra-typescript/) | `@umbrae-lab/sdk` |
 | [Umbra CLI](umbra-cli/) | `@umbrae-lab/cli` |
 
+The [umbra-cli agent skill](skills/umbra-cli/SKILL.md) guides coding agents through plugin registration, ZIP validation, upload and review status checks. See the [installation instructions](docs/cli.md#agent-与持续集成).
+
 [Documentation](docs/README.md)

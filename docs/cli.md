@@ -103,6 +103,14 @@ umbra plugin versions --json
 
 ## Agent 与持续集成
 
+在插件项目中安装 [umbra-cli 技能](../skills/umbra-cli/SKILL.md)，让编程助手按项目绑定检查插件包并核实发布结果。使用本地 SDK 仓库时，将示例目录替换为该仓库的根目录。
+
+```sh
+npx skills add /path/to/umbra-sdk --skill umbra-cli
+```
+
+LunaBox 项目可配合 `lunabox-plugin` 开发技能使用。执行 `lunabox-plugin pack --build --minify --json` 后，将 `outPath` 指向的 ZIP 交给 Umbra，并核对两次输出的 `sha256`。模板中的 MDI 图标名仅适用于宿主。向市场提交时，`plugin.json` 的 `icon` 应指向包内的 SVG、PNG 或 WebP 文件，大小上限为 512 KiB。无需图标时可省略该字段。
+
 自动化命令使用 `--json --non-interactive`。标准输出为一个 JSON 对象，`success` 表示执行结果，成功时返回 `data`，失败时返回 `error`。退出码分别为 0 和 1。浏览器登录需要交互环境。
 
 仅上传版本的任务应通过密钥管理服务注入限定到单个插件的 `UMBRA_PUBLISH_TOKEN`。设置该变量后，发布命令优先使用发布令牌。其他作者操作需要 OAuth 会话。

@@ -11,6 +11,14 @@ umbra --version
 
 The npm launcher requires Node.js 18 or newer and optional dependencies. Standalone binaries for macOS, Linux and Windows are available under `cli-vX.Y.Z` tags in [GitHub Releases](https://github.com/umbrae-lab/umbra-sdk/releases).
 
+## Agent skill
+
+From the plugin directory, point the skills installer at a local checkout of the Umbra SDK repository. For LunaBox projects, pair this skill with `lunabox-plugin` for development and packaging.
+
+```sh
+npx skills add /path/to/umbra-sdk --skill umbra-cli
+```
+
 ## Check a plugin
 
 Run these commands in the plugin directory with your own market, plugin key and ZIP filename.
