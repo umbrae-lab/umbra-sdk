@@ -7,7 +7,7 @@ pub use types::*;
 use crate::{api::decode_envelope, UmbraError};
 use bytes::Bytes;
 use regex::Regex;
-use reqwest::{Client, Response, StatusCode, Url};
+use reqwest::{header::HeaderMap, Client, Response, StatusCode, Url};
 use resolve::Version;
 use serde::{de::DeserializeOwned, Deserialize};
 use sha2::{Digest, Sha256};
@@ -23,6 +23,9 @@ static KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-z][a-z0-9-]{0,63}
 
 #[derive(Debug, Default, Clone)]
 pub struct MarketConfig {
+    /// Public application identifier used for anonymous usage statistics.
+    pub client_id: String,
+    pub client_version: Option<String>,
     pub base_url: String,
     /// Uses base_url when omitted.
     pub cdn_url: Option<String>,
@@ -74,6 +77,7 @@ struct Cached {
 
 #[derive(Clone)]
 pub struct MarketClient {
+    api_headers: HeaderMap,
     api: String,
     cdn: String,
     market: String,
@@ -133,6 +137,28 @@ impl MarketClient {
         {
             return Err(InvalidInput("invalid market key".into()));
         }
+        if !Regex::new("^[A-Za-z0-9._:+-]{1,128}$")
+            .unwrap()
+            .is_match(&cfg.client_id)
+        {
+            return Err(InvalidInput("invalid market client ID".into()));
+        }
+        let mut api_headers = HeaderMap::new();
+        api_headers.insert("x-umbra-client-id", cfg.client_id.parse().unwrap());
+        if let Some(version) = cfg.client_version {
+            if !Regex::new("^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
+                .unwrap()
+                .is_match(&version)
+            {
+                return Err(InvalidInput("invalid market client version".into()));
+            }
+            api_headers.insert("x-umbra-client-version", version.parse().unwrap());
+        }
+        api_headers.insert("x-umbra-sdk", "umbra-rust".parse().unwrap());
+        api_headers.insert(
+            "x-umbra-sdk-version",
+            env!("CARGO_PKG_VERSION").parse().unwrap(),
+        );
         let api = format!("{}/api/v1/market/{market}", base_url(&cfg.base_url)?);
         let cdn = base_url(cfg.cdn_url.as_deref().unwrap_or(&cfg.base_url))?;
         let http = Client::builder()
@@ -141,6 +167,7 @@ impl MarketClient {
             .user_agent(cfg.user_agent.as_deref().unwrap_or("umbra-rust"))
             .build()?;
         Ok(Self {
+            api_headers,
             api,
             cdn,
             market,
@@ -153,6 +180,7 @@ impl MarketClient {
         let response = self
             .http
             .get(format!("{}/{path}", self.api))
+            .headers(self.api_headers.clone())
             .query(query)
             .send()
             .await?;
@@ -215,6 +243,7 @@ impl MarketClient {
         let res = self
             .http
             .post(format!("{}/plugins/{}/installs", self.api, key(id)?))
+            .headers(self.api_headers.clone())
             .json(&serde_json::json!({"version":version,"installation_id":installation_id}))
             .send()
             .await?;
@@ -338,6 +367,7 @@ impl MarketClient {
         let response = self
             .http
             .get(format!("{}/collections/{}/download", self.api, key(id)?))
+            .headers(self.api_headers.clone())
             .query(&[("platform", MarketPlatform::current())])
             .send()
             .await?;

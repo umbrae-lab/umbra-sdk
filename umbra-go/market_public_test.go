@@ -55,6 +55,13 @@ func mockMarket(t *testing.T, change func(*fixture)) *PublicMarketClient {
 			t.Error("unexpected credentials")
 		}
 		send := func(v any) { _ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "msg": "ok", "data": v}) }
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			if r.Header.Get("X-Umbra-Client-Id") != "lunabox-desktop" || r.Header.Get("X-Umbra-Client-Version") != "2.1.0" || r.Header.Get("X-Umbra-SDK") != "umbra-go" || r.Header.Get("X-Umbra-SDK-Version") == "" {
+				t.Error("missing market headers")
+			}
+		} else if r.Header.Get("X-Umbra-Client-Id") != "" || r.Header.Get("X-Umbra-SDK") != "" {
+			t.Error("unexpected CDN headers")
+		}
 		switch r.URL.Path {
 		case "/market/lunabox/v1/index.json":
 			_ = json.NewEncoder(w).Encode(data.Index)
@@ -112,11 +119,19 @@ func mockMarket(t *testing.T, change func(*fixture)) *PublicMarketClient {
 	if change != nil {
 		change(&data)
 	}
-	c, err := NewMarketClient(MarketConfig{BaseURL: server.URL, Market: "lunabox"})
+	c, err := NewMarketClient(MarketConfig{BaseURL: server.URL, Market: "lunabox", ClientID: "lunabox-desktop", ClientVersion: "2.1.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return c
+}
+
+func TestMarketClientID(t *testing.T) {
+	for _, id := range []string{"", "bad id", strings.Repeat("a", 129)} {
+		if _, err := NewMarketClient(MarketConfig{BaseURL: "https://example.test", Market: "lunabox", ClientID: id}); err == nil {
+			t.Fatal("invalid client ID accepted")
+		}
+	}
 }
 
 func TestPublicMarket(t *testing.T) {

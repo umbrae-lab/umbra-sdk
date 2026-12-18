@@ -12,7 +12,7 @@ import (
 func TestMarketCatalogAndAuthor(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/market/lunabox/plugins", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "" || r.URL.Query().Get("q") != "a+b" || r.URL.Query().Get("category") != "metadata" || r.URL.Query().Get("page") != "2" {
+		if r.Header.Get("X-Umbra-Client-Id") != "umbra-cli" || r.Header.Get("Authorization") != "" || r.URL.Query().Get("q") != "a+b" || r.URL.Query().Get("category") != "metadata" || r.URL.Query().Get("page") != "2" {
 			t.Error("unexpected public query or authorization")
 		}
 		fmt.Fprint(w, `{"code":0,"data":{"items":[{"id":"example","market":"lunabox"}],"total":1}}`)

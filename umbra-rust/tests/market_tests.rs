@@ -16,10 +16,25 @@ fn fixture(s: &MockServer) -> Value {
 fn client(s: &MockServer) -> MarketClient {
     MarketClient::new(MarketConfig {
         market: "lunabox".into(),
+        client_id: "lunabox-desktop".into(),
+        client_version: Some("2.1.0".into()),
         base_url: s.base_url(),
         ..Default::default()
     })
     .unwrap()
+}
+
+#[test]
+fn requires_client_id() {
+    for id in ["", "bad id"] {
+        assert!(MarketClient::new(MarketConfig {
+            base_url: "https://api.test".into(),
+            market: "lunabox".into(),
+            client_id: id.into(),
+            ..Default::default()
+        })
+        .is_err());
+    }
 }
 
 fn host() -> MarketHost {
@@ -62,7 +77,11 @@ async fn catalog(s: &MockServer, f: &Value) {
                 .method(GET)
                 .path(format!("/api/v1/market/lunabox/{path}"))
                 .header_missing("authorization")
-                .header_missing("cookie");
+                .header_missing("cookie")
+                .header("x-umbra-client-id", "lunabox-desktop")
+                .header("x-umbra-client-version", "2.1.0")
+                .header("x-umbra-sdk", "umbra-rust")
+                .header("x-umbra-sdk-version", env!("CARGO_PKG_VERSION"));
             if path == "plugins" {
                 request = request
                     .query_param("q", "a+b")
@@ -84,22 +103,30 @@ async fn catalog(s: &MockServer, f: &Value) {
         s.mock_async(|when, then| {
             let request = when.method(GET).path(path).header_missing("authorization");
             if path.ends_with("/download") {
+                let request = request.header("x-umbra-client-id", "lunabox-desktop");
                 if let Some(target) = MarketPlatform::current() {
                     request.query_param("platform", json!(target).as_str().unwrap());
                 }
+            } else {
+                request
+                    .header_missing("x-umbra-client-id")
+                    .header_missing("x-umbra-sdk");
             }
             then.status(200).body(f["payload"].as_str().unwrap());
         })
         .await;
     }
     s.mock_async(|when, then| {
-        when.method(GET).path("/market/lunabox/v1/index.json");
+        when.method(GET)
+            .path("/market/lunabox/v1/index.json")
+            .header_missing("x-umbra-client-id");
         then.status(200).json_body(f["index"].clone());
     })
     .await;
     s.mock_async(|when, then| {
         when.method(GET)
             .path("/market/lunabox/v1/revocations.json")
+            .header_missing("x-umbra-client-id")
             .header_missing("If-None-Match");
         then.status(200)
             .header("ETag", "\"r8\"")
@@ -151,6 +178,7 @@ async fn anonymous_market() {
     s.mock_async(|when, then| {
         when.method(POST)
             .path("/api/v1/market/lunabox/plugins/example/installs")
+            .header("x-umbra-client-id", "lunabox-desktop")
             .header_missing("authorization")
             .json_body(json!({"version":"1.0.0","installation_id":"installation"}));
         then.status(200)
@@ -204,6 +232,7 @@ async fn verified_download_and_updates() {
         .mock_async(|when, then| {
             when.method(GET)
                 .path("/market/lunabox/v1/revocations.json")
+                .header_missing("x-umbra-client-id")
                 .header("If-None-Match", "\"r8\"");
             then.status(304);
         })

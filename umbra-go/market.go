@@ -115,6 +115,7 @@ func (m *MarketClient) publicGet(ctx context.Context, market, path string, q url
 		return invalidInput("invalid market key")
 	}
 	api := *m.api
+	api.headers = marketHeaders(api.auth.config.ClientID, "")
 	api.auth = nil
 	return api.get(ctx, "/market/"+market+path, q, out)
 }

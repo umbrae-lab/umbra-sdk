@@ -25,6 +25,14 @@ function setup() {
     const send = (data: unknown) => Response.json({ code: 0, msg: 'ok', data })
     const page = (item: unknown) => send({ items: [item], total: 1, page: 1, page_size: 20 })
     const url = new URL(String(input))
+    if (url.origin === 'https://api.test') {
+      expect(headers.get('X-Umbra-Client-Id')).toBe('lunabox-desktop')
+      expect(headers.get('X-Umbra-Client-Version')).toBe('2.1.0')
+      expect(headers.get('X-Umbra-SDK')).toBe('umbra-typescript')
+      expect(headers.get('X-Umbra-SDK-Version')).toBeTruthy()
+    } else {
+      expect([...headers.keys()].some(key => key.startsWith('x-umbra-'))).toBe(false)
+    }
     switch (url.origin + url.pathname) {
       case api + '/categories': return page({ key: 'metadata', enabled: true, label: 'Metadata', icon: '' })
       case api + '/banners': return page({ image_url: 'image', link_url: '/starter' })
@@ -52,11 +60,17 @@ function setup() {
       default: throw new Error('unexpected URL ' + input)
     }
   }
-  const market = new MarketClient({ market: 'lunabox', baseUrl: 'https://api.test', cdnUrl: 'https://cdn.test', fetch })
+  const market = new MarketClient({ clientId: 'lunabox-desktop', clientVersion: '2.1.0', market: 'lunabox', baseUrl: 'https://api.test', cdnUrl: 'https://cdn.test', fetch })
   return { market, data }
 }
 
 describe('public marketplace', () => {
+  it('requires a valid public client ID', () => {
+    for (const clientId of ['', 'bad id', 'a'.repeat(129)]) {
+      expect(() => new MarketClient({ clientId, market: 'lunabox', baseUrl: 'https://api.test' })).toThrow('client ID')
+    }
+  })
+
   it('browses anonymous routes and reports successful installations', async () => {
     const { market } = setup()
     expect((await market.categories())[0]?.key).toBe('metadata')

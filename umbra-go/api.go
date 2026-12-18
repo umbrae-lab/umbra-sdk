@@ -12,6 +12,7 @@ import (
 )
 
 type apiClient struct {
+	headers     http.Header
 	http        *http.Client
 	baseURL     string
 	auth        *AuthClient
@@ -70,6 +71,9 @@ func (c *apiClient) doJSONWithSigner(ctx context.Context, method string, path st
 	req, err := http.NewRequestWithContext(ctx, method, joinURL(c.baseURL, path), reader)
 	if err != nil {
 		return err
+	}
+	if c.headers != nil {
+		req.Header = c.headers.Clone()
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", c.userAgent)

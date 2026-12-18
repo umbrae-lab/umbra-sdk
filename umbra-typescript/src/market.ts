@@ -1,3 +1,4 @@
+import { version as sdkVersion } from '../package.json'
 import { decodeEnvelope } from './api'
 import { UmbraError } from './errors'
 import { compareMarketVersions, currentMarketPlatform, matchRevocation, selectVersion, supportsPlatform } from './market-resolve'
@@ -8,6 +9,8 @@ import type {
 } from './market-types'
 
 export interface MarketConfig {
+  clientId: string
+  clientVersion?: string
   baseUrl: string
   cdnUrl?: string
   market: string
@@ -84,6 +87,7 @@ async function readBytes(response: Response, limit: number) {
 
 /** Public marketplace API, scoped to one tenant. No desktop session is used. */
 export class MarketClient {
+  readonly #headers: Record<string, string>
   readonly #api: string
   readonly #cdn: string
   readonly #market: string
@@ -94,6 +98,17 @@ export class MarketClient {
     const { market } = config
     if (typeof market !== 'string' || !/^[a-z0-9][a-z0-9_-]{1,62}[a-z0-9]$/.test(market) || ['author', 'dev'].includes(market)) {
       throw invalid('invalid market key')
+    }
+    const { clientId, clientVersion } = config
+    if (typeof clientId !== 'string' || !/^[A-Za-z0-9._:+-]{1,128}$/.test(clientId)
+      || (clientVersion !== undefined && (typeof clientVersion !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(clientVersion)))) {
+      throw invalid('invalid market client ID or version')
+    }
+    this.#headers = {
+      'X-Umbra-Client-Id': clientId,
+      ...(clientVersion && { 'X-Umbra-Client-Version': clientVersion }),
+      'X-Umbra-SDK': 'umbra-typescript',
+      'X-Umbra-SDK-Version': sdkVersion,
     }
     this.#market = market
     this.#api = marketUrl(config.baseUrl) + '/api/v1/market/' + market
@@ -110,8 +125,14 @@ export class MarketClient {
     }
   }
 
+  #apiRequest(path: string, init: RequestInit = {}) {
+    const headers = new Headers(init.headers)
+    for (const [key, value] of Object.entries(this.#headers)) headers.set(key, value)
+    return this.#request(this.#api + path, { ...init, headers })
+  }
+
   async #get<T>(path: string) {
-    return decodeEnvelope<T>(await this.#request(this.#api + path))
+    return decodeEnvelope<T>(await this.#apiRequest(path))
   }
 
   async categories() {
@@ -147,7 +168,7 @@ export class MarketClient {
   }
 
   async recordInstall(id: string, version: string, installationId: string) {
-    const result = await this.#request(this.#api + '/plugins/' + key(id) + '/installs', {
+    const result = await this.#apiRequest('/plugins/' + key(id) + '/installs', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ version, installation_id: installationId }),
     })
@@ -207,7 +228,7 @@ export class MarketClient {
   /** Export ZIP only. For installation resolve and verify individual members. */
   async downloadCollection(id: string, platform = currentMarketPlatform()) {
     const query = platform ? '?platform=' + encodeURIComponent(platform) : ''
-    const response = await this.#request(this.#api + '/collections/' + key(id) + '/download' + query)
+    const response = await this.#apiRequest('/collections/' + key(id) + '/download' + query)
     const bytes = await readBytes(response, 257 << 20)
     if (bytes[0] !== 80 || bytes[1] !== 75 || bytes[2] !== 3 || bytes[3] !== 4) throw invalid('invalid collection ZIP')
     return bytes

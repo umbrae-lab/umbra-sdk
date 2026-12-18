@@ -1,6 +1,14 @@
 # 插件市场接入
 
-每个公开市场客户端绑定一个租户键，匿名访问市场。管理器只需提供 API 根地址、CDN 根地址和市场标识，省略 CDN 地址时默认使用 API 根地址。插件作者提交版本请参阅 [CLI 指南](cli.md)。
+每个公开市场客户端绑定一个租户键，匿名访问市场。管理器须提供 API 根地址、市场标识和应用的公开 OAuth 客户端标识。省略 CDN 地址时默认使用 API 根地址。插件作者提交版本请参阅 [CLI 指南](cli.md)。
+
+## 客户端标识
+
+升级 SDK 时，请在独立市场客户端的配置中补充 `ClientID`、`client_id` 或 `clientId`。例如 LunaBox 桌面应用访问 `lunabox` 市场时使用 `lunabox-desktop`。应用版本可选。Go 主客户端的公开查询自动沿用初始化时的 `Config.ClientID`。
+
+客户端标识为 1 至 128 位，允许英文字母、数字和 `._:+-`。应用版本为 1 至 64 位，首位为英文字母或数字，其余字符还可使用 `._+-`。标识仅供统计，须使用公开值，切勿填写令牌、密钥或设备指纹。
+
+SDK 对市场 API 请求自动添加 `X-Umbra-Client-Id`、`X-Umbra-SDK`、`X-Umbra-SDK-Version`，提供应用版本时还会添加 `X-Umbra-Client-Version`。浏览器跨域部署须允许上述请求头。索引、吊销清单和插件包请求均省略这些字段。服务端将缺失或未登记的来源归为 `unknown`，旧版 SDK 仍可匿名访问。
 
 ## 浏览市场
 
@@ -18,7 +26,7 @@ import (
 func browse(ctx context.Context) error {
 	market, err := umbra.NewMarketClient(umbra.MarketConfig{
 		BaseURL: "https://api.umbrae.cc", CDNURL: "https://cdn.umbrae.cc",
-		Market: "lunabox",
+		Market: "lunabox", ClientID: "lunabox-desktop", ClientVersion: "2.1.0",
 	})
 	if err != nil {
 		return err
@@ -46,6 +54,8 @@ pub async fn browse() -> Result<(), UmbraError> {
         base_url: "https://api.umbrae.cc".into(),
         cdn_url: Some("https://cdn.umbrae.cc".into()),
         market: "lunabox".into(),
+        client_id: "lunabox-desktop".into(),
+        client_version: Some("2.1.0".into()),
         ..Default::default()
     })?;
     let page = market.list_plugins(&MarketQuery {
@@ -72,6 +82,8 @@ const market = new MarketClient({
   baseUrl: 'https://api.umbrae.cc',
   cdnUrl: 'https://cdn.umbrae.cc',
   market: 'lunabox',
+  clientId: 'lunabox-desktop',
+  clientVersion: '2.1.0',
 })
 const [categories, banners, plugins] = await Promise.all([
   market.categories(),
@@ -118,7 +130,7 @@ SDK 排除标记为 `disable` 的版本。选中带 `warn` 的版本时，管理
 | Rust | `market.resolve_version(id, &host).await?` | `market.download_verified(&selected).await?` |
 | TypeScript | `await market.resolveVersion(id, host)` | `await market.downloadVerified(selected)` |
 
-安装成功后，上报插件标识、实际安装版本和持久保存的安装标识。重复统计返回 `false`。统计失败时保留安装结果。
+安装成功后，上报插件标识、实际安装版本和持久保存的安装标识。同一安装标识对同一插件仅首次上报计入安装量，重复上报返回 `false`，原有来源保持不变。统计失败时保留安装结果。
 
 合集 ZIP 仅收录最新版支持目标平台的成员，省略目标平台时仅收录通用版本。整包缺少独立摘要。应用内批量安装时，应逐个选择兼容版本并验证成员插件。
 

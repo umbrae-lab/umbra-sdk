@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +20,8 @@ import (
 // without /api/v1 or /market. CDNURL defaults to BaseURL.
 type MarketConfig struct {
 	BaseURL, CDNURL, Market string
+	// ClientID is a public application identifier, not a credential. ClientVersion is optional.
+	ClientID, ClientVersion string
 	HTTPClient              *http.Client
 	UserAgent               string
 }
@@ -50,9 +53,37 @@ func marketURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+var marketClientID = regexp.MustCompile(`^[A-Za-z0-9._:+-]{1,128}$`)
+var marketClientVersion = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
+
+var marketSDKVersion = func() string {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, dep := range info.Deps {
+			if dep.Path == "github.com/Umbrae-Labs/umbra-sdk/umbra-go" && dep.Replace == nil && dep.Version != "" {
+				return strings.TrimPrefix(dep.Version, "v")
+			}
+		}
+	}
+	return "dev"
+}()
+
+func marketHeaders(id, version string) http.Header {
+	h := make(http.Header)
+	h.Set("X-Umbra-Client-Id", id)
+	if version != "" {
+		h.Set("X-Umbra-Client-Version", version)
+	}
+	h.Set("X-Umbra-SDK", "umbra-go")
+	h.Set("X-Umbra-SDK-Version", marketSDKVersion)
+	return h
+}
+
 func NewMarketClient(cfg MarketConfig) (*PublicMarketClient, error) {
 	if !marketKey.MatchString(cfg.Market) || cfg.Market == "author" || cfg.Market == "dev" {
 		return nil, invalidInput("invalid market")
+	}
+	if !marketClientID.MatchString(cfg.ClientID) || (cfg.ClientVersion != "" && !marketClientVersion.MatchString(cfg.ClientVersion)) {
+		return nil, invalidInput("invalid market client ID or version")
 	}
 	if cfg.CDNURL == "" {
 		cfg.CDNURL = cfg.BaseURL
@@ -71,7 +102,7 @@ func NewMarketClient(cfg MarketConfig) (*PublicMarketClient, error) {
 	if cfg.UserAgent == "" {
 		cfg.UserAgent = "umbra-go"
 	}
-	api := &apiClient{http: &h, baseURL: joinURL(cfg.BaseURL, "api/v1/market/"+cfg.Market), userAgent: cfg.UserAgent}
+	api := &apiClient{headers: marketHeaders(cfg.ClientID, cfg.ClientVersion), http: &h, baseURL: joinURL(cfg.BaseURL, "api/v1/market/"+cfg.Market), userAgent: cfg.UserAgent}
 	return &PublicMarketClient{api: api, market: cfg.Market, cdn: strings.TrimRight(cfg.CDNURL, "/"), cache: make(map[string]marketDocument)}, nil
 }
 
@@ -170,10 +201,13 @@ func (c *PublicMarketClient) RecordInstall(ctx context.Context, id, version, ins
 	return out.Counted, err
 }
 
-func (c *PublicMarketClient) fetch(ctx context.Context, endpoint string, limit int64, cached marketDocument) (marketDocument, error) {
+func (c *PublicMarketClient) fetch(ctx context.Context, endpoint string, limit int64, cached marketDocument, headers http.Header) (marketDocument, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return marketDocument{}, err
+	}
+	if headers != nil {
+		req.Header = headers.Clone()
 	}
 	req.Header.Set("User-Agent", c.api.userAgent)
 	if cached.etag != "" {
@@ -211,7 +245,7 @@ func (c *PublicMarketClient) document(ctx context.Context, name string, decode f
 	c.mu.Lock()
 	old := c.cache[name]
 	c.mu.Unlock()
-	doc, err := c.fetch(ctx, c.cdn+"/market/"+c.market+"/v1/"+name+".json", 32<<20, old)
+	doc, err := c.fetch(ctx, c.cdn+"/market/"+c.market+"/v1/"+name+".json", 32<<20, old, nil)
 	if err != nil {
 		return err
 	}
@@ -287,7 +321,7 @@ func (c *PublicMarketClient) DownloadCollection(ctx context.Context, id string) 
 	if CurrentMarketPlatform.Valid() {
 		target += "?platform=" + string(CurrentMarketPlatform)
 	}
-	doc, err := c.fetch(ctx, target, 257<<20, marketDocument{})
+	doc, err := c.fetch(ctx, target, 257<<20, marketDocument{}, c.api.headers)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +350,7 @@ func (c *PublicMarketClient) DownloadVerified(ctx context.Context, selected Reso
 	if r := rev.Match(selected.ID, v.Version); r != nil && (r.Action == "disable" || selected.Warning == nil || r.Reason != selected.Warning.Reason) {
 		return nil, invalidInput("revocation changed; resolve the version again")
 	}
-	doc, err := c.fetch(ctx, v.URL, int64(v.Size), marketDocument{})
+	doc, err := c.fetch(ctx, v.URL, int64(v.Size), marketDocument{}, nil)
 	if err != nil {
 		return nil, err
 	}
